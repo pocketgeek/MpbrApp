@@ -1,0 +1,1749 @@
+package com.example.mpbr
+
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.roundToInt
+
+/*
+ * Reticle illustration and DOPE chart drawing, shared by Android and iOS.
+ * Moved verbatim from MainActivity.kt (Phase 2 of the iOS port): the only edits were
+ * mechanical API renames from android.graphics to the ChartCanvas layer
+ * (ChartCanvas.kt) and String.format(Locale.US, …) → String.fmt(…) (Fmt.kt).
+ * All reticle geometry conventions documented in CLAUDE.md apply here unchanged.
+ */
+
+/** Unit conversions used by the UI and the metric DOPE chart. */
+object Units {
+    const val YD_TO_M    = 0.9144
+    const val IN_TO_CM   = 2.54
+    const val IN_TO_MM   = 25.4
+    const val FT_TO_M    = 0.3048   // also fps → m/s
+    const val FTLB_TO_J  = 1.35582
+    const val MPH_TO_KMH = 1.60934
+}
+
+private data class ReticleCallout(val x: Float, val y: Float, val color: Int, val label: String)
+
+/**
+ * Draws a scope-circle reticle illustration with holdover callouts into [cv].
+ * The section spans [sectionTop]..[sectionTop]+[sectionH] at full bitmap width [w].
+ */
+private fun drawReticleSection(
+    cv: ChartCanvas,
+    w: Int,
+    result: Ballistics.MpbrResult,
+    reticle: Ballistics.ReticlePreset,
+    sectionTop: Float,
+    sectionH: Float,
+    bsz: Float,
+    s: Int,
+    targetOnlyRow: Ballistics.TrajectoryRow? = null,
+    magFactor: Double = 1.0
+) {
+    val r   = (sectionH * 0.40f).toInt()
+    val cx  = w * 0.26f
+    val cy  = sectionTop + sectionH * 0.50f
+    val ppu = r / reticle.vertExtent.toFloat()
+
+    // ---- scope circle ----
+    cv.drawCircle(cx, cy, r.toFloat(),
+        ChartPaint().apply { style = PaintStyle.FILL; color = ChartColor.WHITE })
+    cv.drawCircle(cx, cy, r.toFloat(),
+        ChartPaint().apply {
+            style = PaintStyle.STROKE; color = ChartColor.BLACK; strokeWidth = s * 3f
+        })
+    // CIRCLE_BDC / RING_BDC: draw the full ring outside clip
+    if (reticle.style == Ballistics.ReticleStyle.CIRCLE_BDC ||
+        reticle.style == Ballistics.ReticleStyle.RING_BDC) {
+        val circleR = reticle.majorSpacing.toFloat() * ppu
+        cv.drawCircle(cx, cy, circleR, ChartPaint().apply {
+            style = PaintStyle.STROKE; color = ChartColor.BLACK; strokeWidth = s * 2f
+        })
+    }
+
+    // HORSESHOE_BDC: arc with 60° gap at bottom (120°→60° clockwise = 300° sweep)
+    if (reticle.style == Ballistics.ReticleStyle.HORSESHOE_BDC) {
+        val circleR = reticle.majorSpacing.toFloat() * ppu
+        val oval = ChartRect(cx - circleR, cy - circleR, cx + circleR, cy + circleR)
+        cv.drawArc(oval, 120f, 300f, false, ChartPaint().apply {
+            style = PaintStyle.STROKE; color = ChartColor.BLACK; strokeWidth = s * 2f
+        })
+    }
+
+    // BALLISTIC_3X: same broken-circle convention as HORSESHOE_BDC (60° gap at bottom)
+    if (reticle.style == Ballistics.ReticleStyle.BALLISTIC_3X) {
+        val circleR = reticle.majorSpacing.toFloat() * ppu
+        val oval = ChartRect(cx - circleR, cy - circleR, cx + circleR, cy + circleR)
+        cv.drawArc(oval, 120f, 300f, false, ChartPaint().apply {
+            style = PaintStyle.STROKE; color = ChartColor.BLACK; strokeWidth = s * 2f
+        })
+    }
+
+    // AR-BDC3: horseshoe (large top arc + two side hooks) drawn outside clip
+    if (reticle.style == Ballistics.ReticleStyle.AR_BDC3) {
+        val circleR = reticle.majorSpacing.toFloat() * ppu
+        val oval    = ChartRect(cx - circleR, cy - circleR, cx + circleR, cy + circleR)
+        val pArc    = ChartPaint().apply {
+            style = PaintStyle.STROKE; color = ChartColor.BLACK; strokeWidth = s * 2.5f
+        }
+        // Top arc: 120° centered at 12 o'clock (270° in Android canvas)
+        cv.drawArc(oval, 210f, 120f, false, pArc)
+        // Right hook: ~35° at 3 o'clock area
+        cv.drawArc(oval, 345f,  35f, false, pArc)
+        // Left hook: ~35° at 9 o'clock area
+        cv.drawArc(oval, 160f,  35f, false, pArc)
+    }
+
+    // DRT reticle: draw both rings outside clip for guaranteed visibility
+    if (reticle.style == Ballistics.ReticleStyle.DRT) {
+        val innerR      = reticle.majorSpacing.toFloat() * ppu           // ~25 MOA
+        val outerR      = reticle.postStart.toFloat()   * ppu            // ~71.5 MOA
+        val innerStroke = (6f * ppu).coerceAtLeast(s * 2f)               // 6 MOA thick
+        val outerStroke = (3f * ppu).coerceAtLeast(s * 1.5f)             // 3 MOA thick
+        cv.drawCircle(cx, cy, innerR, ChartPaint().apply {
+            style = PaintStyle.STROKE; color = ChartColor.BLACK; strokeWidth = innerStroke
+        })
+        cv.drawCircle(cx, cy, outerR, ChartPaint().apply {
+            style = PaintStyle.STROKE; color = ChartColor.BLACK; strokeWidth = outerStroke
+        })
+    }
+
+    // Circle-dot reticles: draw the large ring + cardinal tick marks outside the clip
+    if (reticle.style == Ballistics.ReticleStyle.HOLOSUN_510C ||
+        reticle.style == Ballistics.ReticleStyle.HOLOSUN_507COMP ||
+        reticle.style == Ballistics.ReticleStyle.HOLOSUN_507K) {
+        val rings = reticle.holdoverMarks.ifEmpty { listOf(reticle.majorSpacing) }
+        val outerR   = rings.last().toFloat() * ppu
+        val halfTick = outerR * 0.10f
+        val pRing = ChartPaint().apply {
+            style = PaintStyle.STROKE; color = ChartColor.BLACK; strokeWidth = s * 4f
+        }
+        val pTick = ChartPaint().apply {
+            color = ChartColor.BLACK; strokeWidth = s * 3f
+        }
+        for (rMoa in rings) cv.drawCircle(cx, cy, rMoa.toFloat() * ppu, pRing)
+        // cardinal ticks on outermost ring only
+        cv.drawLine(cx, cy - outerR - halfTick, cx, cy - outerR + halfTick, pTick)
+        cv.drawLine(cx, cy + outerR - halfTick, cx, cy + outerR + halfTick, pTick)
+        cv.drawLine(cx + outerR - halfTick, cy, cx + outerR + halfTick, cy, pTick)
+        cv.drawLine(cx - outerR - halfTick, cy, cx - outerR + halfTick, cy, pTick)
+    }
+
+    // reticle name label above circle
+    val pLbl = ChartPaint().apply {
+        color = ChartColor.DKGRAY; textSize = bsz * 0.72f; bold = true
+    }
+    val lText = if (reticle.sfpMagnification > 0.0)
+        "Reticle: ${reticle.name} @ ${formatNum(magFactor * reticle.sfpMagnification)}×"
+    else
+        "Reticle: ${reticle.name}"
+    cv.drawText(lText, cx - cv.measureText(lText, pLbl) / 2f, sectionTop + s * 8f + bsz * 0.72f, pLbl)
+
+    // ---- pre-compute visible callouts before entering clip ----
+    // Each entry: (y position in bitmap, color, label text)
+    val calloutColors = intArrayOf(
+        ChartColor.rgb(210,  45,  45),   // red
+        ChartColor.rgb( 30, 130, 200),   // blue
+        ChartColor.rgb( 30, 160,  75),   // green
+        ChartColor.rgb(170,  55, 185),   // purple
+        ChartColor.rgb(200, 125,   0),   // amber
+        ChartColor.rgb(  0, 170, 155),   // teal
+        ChartColor.rgb(215,  85,   0),   // orange
+        ChartColor.rgb(110,  55, 200),   // indigo
+        ChartColor.rgb(  0, 150,  90),   // emerald
+        ChartColor.rgb(175,   0,  85)    // crimson
+    )
+    val callouts = mutableListOf<ReticleCallout>()
+    run {
+        val margin = (r - s * 4f)
+        var lastY  = Float.NEGATIVE_INFINITY
+        var idx    = 0
+        val rows = if (targetOnlyRow != null)
+            listOf(targetOnlyRow)
+        else
+            result.trajectoryTable
+        for (row in rows) {
+            val hold  = if (reticle.unit == Ballistics.ReticleUnit.MIL) row.holdoverMil  else row.holdoverMoa
+            val drift = if (reticle.unit == Ballistics.ReticleUnit.MIL) row.driftMil     else row.driftMoa
+            // magFactor maps the actual holdover/drift onto the fixed-size etched reticle:
+            // at anything below the SFP calibrated magnification, a physical mark subtends
+            // more real-world angle, so a given true value lands closer to center on the
+            // illustration. The label below still shows the true (unscaled) hold/drift value.
+            val x     = cx + (drift * magFactor).toFloat() * ppu
+            val y     = cy + (hold  * magFactor).toFloat() * ppu
+            // Skip if outside the scope circle
+            val dx = x - cx; val dy = y - cy
+            if (dx * dx + dy * dy > margin * margin) continue
+            if (abs(y - lastY) < bsz * 0.82f) continue
+            val unitStr = if (reticle.unit == Ballistics.ReticleUnit.MIL)
+                "%.2f mil".fmt(hold) else "%.1f MOA".fmt(hold)
+            callouts.add(ReticleCallout(x, y, calloutColors[idx % calloutColors.size], "${row.rangeYards} yd  ($unitStr)"))
+            lastY = y
+            idx++
+        }
+    }
+
+    // ---- clip to circle, draw reticle + trajectory hash marks ----
+    val pLine = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s.toFloat() }
+    val pMaj  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 2f }
+    val pDot  = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+
+    cv.withClip(ChartPath().apply {
+        addCircle(cx, cy, r.toFloat(), PathDirection.CW)
+    }) {
+        when (reticle.style) {
+
+            Ballistics.ReticleStyle.BDC -> {
+                cv.drawLine(cx, sectionTop, cx, sectionTop + sectionH, pLine)
+                if (reticle.postStart > 0.0) {
+                    val postPx = (reticle.postStart * ppu).toFloat()
+                    cv.drawLine(cx - postPx, cy, cx + postPx, cy, pLine)
+                    val pPost = ChartPaint().apply {
+                        color = ChartColor.BLACK; strokeWidth = s * 5f
+                    }
+                    cv.drawLine(cx - r.toFloat(), cy, cx - postPx, cy, pPost)
+                    cv.drawLine(cx + postPx,      cy, cx + r.toFloat(), cy, pPost)
+                } else {
+                    cv.drawLine(cx - r.toFloat(), cy, cx + r.toFloat(), cy, pLine)
+                }
+                val wh    = ppu * 0.65f   // proportional to unit spacing, not circle size
+                val pWind = ChartPaint().apply {
+                    color = ChartColor.BLACK; strokeWidth = s * 2f
+                }
+                for (wm in reticle.windageMarks) {
+                    val wx = (wm * ppu).toFloat()
+                    for (sign in listOf(1f, -1f)) {
+                        cv.drawLine(cx + sign * wx, cy - wh, cx + sign * wx, cy + wh, pWind)
+                    }
+                }
+                val hmHW   = ppu * 0.65f  // proportional to unit spacing
+                val pHMark = ChartPaint().apply {
+                    color = ChartColor.BLACK; strokeWidth = s * 2f
+                }
+                for (h in reticle.holdoverMarks) {
+                    val hy = cy + (h * ppu).toFloat()
+                    cv.drawLine(cx - hmHW, hy, cx + hmHW, hy, pHMark)
+                }
+            }
+
+            Ballistics.ReticleStyle.BALLISTIC_E3 -> {
+                // Burris Ballistic E3: duplex horizontal posts, short upper stadia,
+                // three lower BDC bars, and cascading 10 mph wind dots.
+                val gap    = reticle.majorSpacing.toFloat() * ppu   // 4 MOA thin section half-width
+                val barHH  = reticle.minorSpacing.toFloat() * ppu   // horizontal bar half-height
+                val topLen = 3.2f * ppu
+                val topSub = 1.0f * ppu
+                val tickH  = (barHH * 0.70f).coerceAtLeast(s * 3f)
+                val bdcHW  = listOf(1.5f, 2.5f, 3.5f)
+                val wdMoa  = listOf(1.54f, 2.42f, 3.38f)
+                val dotR   = (ppu * 0.13f).coerceAtLeast(s * 1.2f)
+
+                val pBlk  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 1.15f }
+                val pFill = ChartPaint().apply { style = PaintStyle.FILL; color = ChartColor.BLACK }
+                val pTick = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 1.5f }
+                val pBdc  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 2f }
+                val pDot  = ChartPaint().apply { style = PaintStyle.FILL; color = ChartColor.BLACK }
+                val pNum  = ChartPaint().apply {
+                    color = ChartColor.BLACK
+                    textSize = (ppu * 0.72f).coerceAtLeast(s * 6f)
+                    bold = true
+                    textAlign = TextAlign.CENTER
+                }
+
+                // Short upper vertical stadia with the small D = 1 MOA subtension bar.
+                cv.drawLine(cx, cy - topLen, cx, cy - s * 0.5f, pBlk)
+                cv.drawLine(cx - ppu * 0.35f, cy - topSub, cx + ppu * 0.35f, cy - topSub, pBdc)
+
+                // Heavy horizontal duplex posts taper into the fine center section.
+                cv.drawPath(ChartPath().apply {
+                    moveTo(cx - r.toFloat(), cy - barHH)
+                    lineTo(cx - gap, cy - s * 0.55f)
+                    lineTo(cx - gap, cy + s * 0.55f)
+                    lineTo(cx - r.toFloat(), cy + barHH)
+                    close()
+                }, pFill)
+                cv.drawPath(ChartPath().apply {
+                    moveTo(cx + gap, cy - s * 0.55f)
+                    lineTo(cx + r.toFloat(), cy - barHH)
+                    lineTo(cx + r.toFloat(), cy + barHH)
+                    lineTo(cx + gap, cy + s * 0.55f)
+                    close()
+                }, pFill)
+
+                // Thin horizontal line through the 4 MOA gap, with interior ticks at 1/2/3 MOA.
+                cv.drawLine(cx - gap, cy, cx + gap, cy, pBlk)
+                for (t in 1 until reticle.majorSpacing.toInt()) {
+                    val tx = t * ppu
+                    cv.drawLine(cx + tx, cy - tickH, cx + tx, cy + tickH, pTick)
+                    cv.drawLine(cx - tx, cy - tickH, cx - tx, cy + tickH, pTick)
+                }
+                cv.drawText("4", cx - gap * 0.52f, cy - tickH - s * 2f, pNum)
+                cv.drawText("4", cx + gap * 0.52f, cy - tickH - s * 2f, pNum)
+
+                // Thin vertical from center to first BDC mark
+                cv.drawLine(cx, cy, cx, cy + reticle.holdoverMarks[0].toFloat() * ppu, pBlk)
+
+                // Three BDC marks: horizontal line + windage dot each side, connected by thin vertical
+                reticle.holdoverMarks.forEachIndexed { idx, h ->
+                    val hy  = cy + h.toFloat() * ppu
+                    val hw  = bdcHW.getOrElse(idx) { 2f } * ppu
+                    val wdx = wdMoa.getOrElse(idx) { 2f } * ppu
+                    cv.drawLine(cx - hw, hy, cx + hw, hy, pBdc)
+                    cv.drawCircle(cx + wdx, hy, dotR, pDot)
+                    cv.drawCircle(cx - wdx, hy, dotR, pDot)
+                    if (idx < reticle.holdoverMarks.size - 1)
+                        cv.drawLine(cx, hy, cx, cy + reticle.holdoverMarks[idx + 1].toFloat() * ppu, pBlk)
+                }
+
+                // Thick bottom post from below last BDC to scope edge
+                val bottomStart = cy + reticle.holdoverMarks.last().toFloat() * ppu + ppu * 0.5f
+                cv.drawPath(ChartPath().apply {
+                    moveTo(cx - s * 0.75f, bottomStart)
+                    lineTo(cx + s * 0.75f, bottomStart)
+                    lineTo(cx + barHH * 0.60f, cy + r.toFloat())
+                    lineTo(cx - barHH * 0.60f, cy + r.toFloat())
+                    close()
+                }, pFill)
+            }
+
+            Ballistics.ReticleStyle.DUPLEX -> {
+                // Plex/duplex: large rectangular posts with a small notch at the inner tip.
+                // Horizontal posts are taller than vertical posts are wide (classic Burris look).
+                val gapPx  = reticle.majorSpacing.toFloat() * ppu   // center to inner post tip
+                val postHH = reticle.minorSpacing.toFloat() * ppu    // all posts same half-thickness
+                val notch  = postHH * 0.60f  // notch depth on inner tip (the pointed cutout)
+                val pFill   = ChartPaint().apply { style = PaintStyle.FILL; color = ChartColor.BLACK }
+                val pThin   = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s.toFloat() }
+
+                // Top post: rectangle with a small V-notch at the inner (bottom) tip
+                cv.drawPath(ChartPath().apply {
+                    moveTo(cx - postHH, cy - r.toFloat())
+                    lineTo(cx + postHH, cy - r.toFloat())
+                    lineTo(cx + postHH, cy - gapPx - notch)
+                    lineTo(cx,           cy - gapPx)          // notch tip
+                    lineTo(cx - postHH, cy - gapPx - notch)
+                    close()
+                }, pFill)
+                // Bottom post
+                cv.drawPath(ChartPath().apply {
+                    moveTo(cx - postHH, cy + r.toFloat())
+                    lineTo(cx + postHH, cy + r.toFloat())
+                    lineTo(cx + postHH, cy + gapPx + notch)
+                    lineTo(cx,           cy + gapPx)          // notch tip
+                    lineTo(cx - postHH, cy + gapPx + notch)
+                    close()
+                }, pFill)
+                // Left post: rectangle with V-notch at the inner (right) tip
+                cv.drawPath(ChartPath().apply {
+                    moveTo(cx - r.toFloat(), cy - postHH)
+                    lineTo(cx - r.toFloat(), cy + postHH)
+                    lineTo(cx - gapPx - notch, cy + postHH)
+                    lineTo(cx - gapPx,         cy)            // notch tip
+                    lineTo(cx - gapPx - notch, cy - postHH)
+                    close()
+                }, pFill)
+                // Right post
+                cv.drawPath(ChartPath().apply {
+                    moveTo(cx + r.toFloat(), cy - postHH)
+                    lineTo(cx + r.toFloat(), cy + postHH)
+                    lineTo(cx + gapPx + notch, cy + postHH)
+                    lineTo(cx + gapPx,         cy)            // notch tip
+                    lineTo(cx + gapPx + notch, cy - postHH)
+                    close()
+                }, pFill)
+
+                // Thin center crosshair (the fine lines spanning the open center area)
+                cv.drawLine(cx - gapPx, cy, cx + gapPx, cy, pThin)
+                cv.drawLine(cx, cy - gapPx, cx, cy + gapPx, pThin)
+            }
+
+            Ballistics.ReticleStyle.CIRCLE_BDC -> {
+                // Circle drawn outside clip; inside: center dot, thin post, BDC ticks, thick bottom post
+                val dotR   = (reticle.minorSpacing.toFloat() * ppu).coerceAtLeast(s * 2f)
+                val circleR = reticle.majorSpacing.toFloat() * ppu
+                val tickHW = ppu * 1.8f
+                val pFill  = ChartPaint().apply { style = PaintStyle.FILL;   color = ChartColor.BLACK }
+                val pThin  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s.toFloat() }
+                val pThick = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 5f }
+                val pTick  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 2f }
+
+                // Center dot inside the circle
+                cv.drawCircle(cx, cy, dotR, pFill)
+
+                // Faint reference above center for trajectory callouts
+                cv.drawLine(cx, cy - r.toFloat(), cx, cy - circleR, ChartPaint().apply {
+                    color = ChartColor.LTGRAY; strokeWidth = s.toFloat()
+                })
+
+                // Thin BDC post from bottom of circle to last holdover mark
+                val lastHy = if (reticle.holdoverMarks.isNotEmpty())
+                    cy + reticle.holdoverMarks.last().toFloat() * ppu else cy + circleR
+                cv.drawLine(cx, cy + circleR, cx, lastHy, pThin)
+
+                // BDC tick marks (no labels)
+                for (h in reticle.holdoverMarks) {
+                    val hy = cy + h.toFloat() * ppu
+                    cv.drawLine(cx - tickHW, hy, cx + tickHW, hy, pTick)
+                }
+
+                // Thick bottom post from last BDC mark to scope edge
+                cv.drawLine(cx, lastHy + ppu * 0.5f, cx, cy + r.toFloat(), pThick)
+            }
+
+            Ballistics.ReticleStyle.HORSESHOE_BDC -> {
+                // Arc drawn outside clip; inside: center dot, thin post from arc gap, BDC ticks, thick post
+                val dotR    = (reticle.minorSpacing.toFloat() * ppu).coerceAtLeast(s * 2f)
+                val circleR = reticle.majorSpacing.toFloat() * ppu
+                val tickHW  = ppu * 1.8f
+                val pFill   = ChartPaint().apply { style = PaintStyle.FILL;   color = ChartColor.BLACK }
+                val pThin   = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s.toFloat() }
+                val pThick  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 5f }
+                val pTick   = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 2f }
+
+                cv.drawCircle(cx, cy, dotR, pFill)
+
+                // Faint reference above arc for trajectory callouts
+                cv.drawLine(cx, cy - r.toFloat(), cx, cy - circleR, ChartPaint().apply {
+                    color = ChartColor.LTGRAY; strokeWidth = s.toFloat()
+                })
+
+                // Thin post from arc gap bottom to last holdover mark
+                val lastHy = if (reticle.holdoverMarks.isNotEmpty())
+                    cy + reticle.holdoverMarks.last().toFloat() * ppu else cy + circleR
+                cv.drawLine(cx, cy + circleR, cx, lastHy, pThin)
+
+                // Each hash uses its own half-width from windageMarks if provided, else fixed fallback
+                reticle.holdoverMarks.forEachIndexed { i, h ->
+                    val hy  = cy + h.toFloat() * ppu
+                    val hw  = if (i < reticle.windageMarks.size)
+                        reticle.windageMarks[i].toFloat() * ppu else tickHW
+                    cv.drawLine(cx - hw, hy, cx + hw, hy, pTick)
+                }
+
+                cv.drawLine(cx, lastHy + ppu * 0.5f, cx, cy + r.toFloat(), pThick)
+            }
+
+            Ballistics.ReticleStyle.BALLISTIC_3X -> {
+                // Arc drawn outside clip; inside: center dot, thin post through the arc gap
+                // down to BDC crossbars, plus graduated windage arms. windageMarks[i] is the
+                // half-width of holdoverMarks[i]'s crossbar (parallel arrays, same convention
+                // as HORSESHOE_BDC) since Burris's own diagrams give a different half-width
+                // per row rather than one constant. postStart is the windage arm half-span;
+                // arm ticks are auto-graduated at 1-unit intervals out to that span.
+                val dotR    = (reticle.minorSpacing.toFloat() * ppu).coerceAtLeast(s * 2f)
+                val circleR = reticle.majorSpacing.toFloat() * ppu
+                val armSpan = reticle.postStart.toFloat()
+                val defaultHW = ppu * 1.0f
+                val postW   = (1.0f * ppu).coerceAtLeast(s.toFloat())
+                val barH    = (0.175f * ppu).coerceAtLeast(s.toFloat())
+                val pFill   = ChartPaint().apply { style = PaintStyle.FILL;   color = ChartColor.BLACK }
+                val pPost   = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = postW }
+                val pBar    = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = barH }
+                val pArm    = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s.toFloat() }
+                val pTick   = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 2f }
+
+                cv.drawCircle(cx, cy, dotR, pFill)
+
+                // Faint reference above arc for trajectory callouts
+                cv.drawLine(cx, cy - r.toFloat(), cx, cy - circleR, ChartPaint().apply {
+                    color = ChartColor.LTGRAY; strokeWidth = s.toFloat()
+                })
+
+                // Thin post from arc gap bottom, through all crossbars, to a short tail below
+                val lastHy = if (reticle.holdoverMarks.isNotEmpty())
+                    cy + reticle.holdoverMarks.last().toFloat() * ppu else cy + circleR
+                cv.drawLine(cx, cy + circleR, cx, lastHy + ppu * 0.5f, pPost)
+
+                reticle.holdoverMarks.forEachIndexed { i, h ->
+                    val hy = cy + h.toFloat() * ppu
+                    val hw = if (i < reticle.windageMarks.size)
+                        reticle.windageMarks[i].toFloat() * ppu else defaultHW
+                    cv.drawLine(cx - hw, hy, cx + hw, hy, pBar)
+                }
+
+                // Graduated windage arms: thin line out to the tip, ticks every 1 unit, bold outer tick
+                if (armSpan > 0f) {
+                    val steps = armSpan.roundToInt()
+                    for (sign in listOf(-1f, 1f)) {
+                        cv.drawLine(cx + sign * circleR, cy, cx + sign * armSpan * ppu, cy, pArm)
+                        for (i in 1..steps) {
+                            val wx = cx + sign * i * ppu
+                            val th = if (i == steps) ppu * 1.0f else ppu * 0.5f
+                            cv.drawLine(wx, cy - th, wx, cy + th, pTick)
+                        }
+                    }
+                }
+            }
+
+            Ballistics.ReticleStyle.AR_BDC3 -> {
+                // Horseshoe drawn outside clip; inside: center dot + BDC post + windage dot grid
+                val dotR   = (reticle.minorSpacing.toFloat() * ppu).coerceAtLeast(s * 2f)
+                val tickHW = ppu * 1.5f
+                val wDotR  = (ppu * 0.28f).coerceAtLeast(s * 1.5f)
+                val pFill  = ChartPaint().apply { style = PaintStyle.FILL; color = ChartColor.BLACK }
+                val pLine  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s.toFloat() }
+                val pTick  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 2f }
+                val pLbl   = ChartPaint().apply {
+                    color = ChartColor.BLACK; textSize = ppu * 2.6f
+                    bold = true; textAlign = TextAlign.LEFT
+                }
+                val pLblR  = ChartPaint().apply {
+                    color = ChartColor.BLACK; textSize = ppu * 2.6f
+                    bold = true; textAlign = TextAlign.RIGHT
+                }
+
+                cv.drawCircle(cx, cy, dotR, pFill)
+                cv.drawLine(cx, cy - r.toFloat(), cx, cy, ChartPaint().apply {
+                    color = ChartColor.LTGRAY; strokeWidth = s.toFloat()
+                })
+                cv.drawLine(cx, cy, cx, cy + r.toFloat(), pLine)
+
+                // Windage extents (MOA) at 15 mph per range row
+                val maxWindage = listOf(5.0f, 7.2f, 9.6f, 12.2f)
+                val rangeLabels = listOf("3", "4", "5", "6")
+
+                reticle.holdoverMarks.forEachIndexed { idx, h ->
+                    val hy   = cy + h.toFloat() * ppu
+                    val maxW = maxWindage.getOrElse(idx) { 5.0f }
+
+                    // BDC tick on the central post
+                    cv.drawLine(cx - tickHW, hy, cx + tickHW, hy, pTick)
+
+                    // Windage dots at 1 MOA spacing out to the 15 mph extent
+                    var wMoa = 1f
+                    while (wMoa <= maxW) {
+                        val wx = wMoa * ppu
+                        cv.drawCircle(cx + wx, hy, wDotR, pFill)
+                        cv.drawCircle(cx - wx, hy, wDotR, pFill)
+                        wMoa += 1f
+                    }
+
+                    // Range label at outermost dot, both sides
+                    val lx = maxW * ppu + ppu * 0.5f
+                    cv.drawText(rangeLabels.getOrElse(idx) { "" }, cx + lx, hy + pLbl.textSize * 0.35f, pLbl)
+                    cv.drawText(rangeLabels.getOrElse(idx) { "" }, cx - lx, hy + pLblR.textSize * 0.35f, pLblR)
+
+                    // 600-yd row: also label the 10 mph wind-hold position (≈8.1 MOA each side)
+                    if (idx == reticle.holdoverMarks.size - 1) {
+                        val tenX = 8.1f * ppu + ppu * 0.4f
+                        cv.drawText("10", cx + tenX, hy + pLbl.textSize * 1.1f, pLbl)
+                        cv.drawText("10", cx - tenX, hy + pLblR.textSize * 1.1f, pLblR)
+                    }
+                }
+            }
+
+        Ballistics.ReticleStyle.BRC -> {
+                // BRC: center dot, two holdunder dots below center, inward-pointing chevrons
+                val dotR  = (reticle.minorSpacing.toFloat() * ppu).coerceAtLeast(s * 3f)  // center 3 MOA dot
+                val holdR = dotR * 0.65f                                                    // smaller holdunder dots
+
+                val pFill  = ChartPaint().apply { style = PaintStyle.FILL; color = ChartColor.BLACK }
+                val pChev  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 2f }
+
+                // Center dot
+                cv.drawCircle(cx, cy, dotR, pFill)
+                // Holdunder dots below center
+                for (h in reticle.holdoverMarks) {
+                    cv.drawCircle(cx, cy + h.toFloat() * ppu, holdR, pFill)
+                }
+                // Chevrons < > (tip inward, arms flare outward ~±35 MOA horiz, ±10 MOA vert)
+                val tipX  = ppu * 20f
+                val armX  = ppu * 35f
+                val armY  = ppu * 10f
+                cv.drawLine(cx - tipX, cy, cx - armX, cy - armY, pChev)
+                cv.drawLine(cx - tipX, cy, cx - armX, cy + armY, pChev)
+                cv.drawLine(cx + tipX, cy, cx + armX, cy - armY, pChev)
+                cv.drawLine(cx + tipX, cy, cx + armX, cy + armY, pChev)
+                // Faint vertical reference for trajectory callouts
+                cv.drawLine(cx, sectionTop, cx, sectionTop + sectionH,
+                    ChartPaint().apply { color = ChartColor.LTGRAY; strokeWidth = s.toFloat() })
+            }
+
+            Ballistics.ReticleStyle.DRT -> {
+                // Both rings drawn outside clip above; center dot + faint vertical reference
+                val dotR = (reticle.minorSpacing * ppu).toFloat().coerceAtLeast(s * 2f)
+                cv.drawCircle(cx, cy, dotR, ChartPaint().apply {
+                    style = PaintStyle.FILL; color = ChartColor.BLACK
+                })
+                cv.drawLine(cx, sectionTop, cx, sectionTop + sectionH,
+                    ChartPaint().apply {
+                        color = ChartColor.LTGRAY; strokeWidth = s.toFloat()
+                    })
+            }
+
+            Ballistics.ReticleStyle.HOLOSUN_510C,
+            Ballistics.ReticleStyle.HOLOSUN_507COMP,
+            Ballistics.ReticleStyle.HOLOSUN_507K -> {
+                // Ring drawn outside clip above; here just the center dot + faint reference line
+                if (reticle.minorSpacing > 0) {
+                    val aDotR = reticle.minorSpacing.toFloat() * ppu
+                    cv.drawCircle(cx, cy, aDotR.coerceAtLeast(s * 3f), ChartPaint().apply {
+                        style = PaintStyle.FILL; color = ChartColor.BLACK
+                    })
+                }
+                cv.drawLine(cx, sectionTop, cx, sectionTop + sectionH,
+                    ChartPaint().apply {
+                        color = ChartColor.LTGRAY; strokeWidth = s.toFloat()
+                    })
+            }
+
+            Ballistics.ReticleStyle.EOTECH_MR5_TREE -> {
+                // Real EOTech MR5 diagram (eotechinc.com product SVG): tree rows start at
+                // row 2 (not 1 — different convention from the Vortex EBR-7C family), short
+                // capped top stub to 3 MRAD (not a full-height fine-tick stadia), no speed
+                // ring. Verified against the official reticle image, not a manual scan.
+                val stepsPerMaj = (reticle.majorSpacing / reticle.minorSpacing).roundToInt()
+                val minorPx     = (reticle.minorSpacing * ppu).toFloat()
+                val majorPx     = (reticle.majorSpacing * ppu).toFloat()
+                val postPx      = reticle.postStart.toFloat() * ppu
+                val treeStart   = 2 * reticle.majorSpacing.toInt()  // hardcoded: real tree starts at row 2
+                val treeDepth   = reticle.postStart.toInt()         // last labeled row = thick-post threshold
+                val topArmMrad  = 3f                                // hardcoded from the official diagram
+
+                val pThick = ChartPaint().apply {
+                    color = ChartColor.BLACK; strokeWidth = s * 6f
+                }
+                val pThin  = ChartPaint().apply {
+                    color = ChartColor.BLACK; strokeWidth = s.toFloat()
+                }
+                val pTick  = ChartPaint().apply {
+                    color = ChartColor.BLACK; strokeWidth = s * 1.5f
+                }
+                val pNum   = ChartPaint().apply {
+                    color     = ChartColor.BLACK
+                    textSize  = majorPx * 0.48f
+                    bold  = true
+                    textAlign = TextAlign.CENTER
+                }
+
+                // Horizontal: thin inner + thick outer posts
+                cv.drawLine(cx - postPx, cy, cx + postPx, cy, pThin)
+                cv.drawLine(cx - r.toFloat(), cy, cx - postPx, cy, pThick)
+                cv.drawLine(cx + postPx,      cy, cx + r.toFloat(), cy, pThick)
+
+                // Hash marks and numbers on horizontal stadia
+                val majTickH  = majorPx * 0.45f
+                val minTickH  = majorPx * 0.22f
+                val hMaxSteps = (reticle.postStart / reticle.minorSpacing).roundToInt()
+                for (hStep in 1..hMaxSteps) {
+                    val isMaj = hStep % stepsPerMaj == 0
+                    val hx    = hStep * minorPx
+                    val th    = if (isMaj) majTickH else minTickH
+                    cv.drawLine(cx + hx, cy - th, cx + hx, cy + th, pTick)
+                    cv.drawLine(cx - hx, cy - th, cx - hx, cy + th, pTick)
+                    if (isMaj) {
+                        val label = (hStep / stepsPerMaj * reticle.majorSpacing.toInt()).toString()
+                        cv.drawText(label, cx + hx, cy - th - majorPx * 0.08f, pNum)
+                        cv.drawText(label, cx - hx, cy - th - majorPx * 0.08f, pNum)
+                    }
+                }
+
+                // Short capped top stub to 3 MRAD (no fine ticks, matches official diagram)
+                val topPx = topArmMrad * ppu
+                cv.drawLine(cx, cy - topPx, cx, cy, pThin)
+                cv.drawLine(cx - majTickH, cy - topPx, cx + majTickH, cy - topPx, pTick)
+                cv.drawText(topArmMrad.toInt().toString(), cx + majTickH + majorPx * 0.15f,
+                    cy - topPx + pNum.textSize * 0.35f, pNum)
+
+                // Vertical connector from top-stub base to tree start
+                cv.drawLine(cx, cy, cx, cy + treeStart * ppu, pThin)
+
+                // Christmas tree: dot grid + half-MRAD ticks between dots
+                val dotRad    = (majorPx * 0.13f).coerceAtLeast(s * 3f)
+                val halfTickH = majorPx * 0.20f
+                val pDotFill  = ChartPaint().apply {
+                    color = ChartColor.BLACK; style = PaintStyle.FILL
+                }
+                for (row in treeStart..treeDepth) {
+                    val ry = cy + row * ppu
+                    for (col in -row..row) {
+                        cv.drawCircle(cx + col * ppu, ry, dotRad, pDotFill)
+                    }
+                    for (col in -row until row) {
+                        val hx = cx + (col + 0.5f) * ppu
+                        cv.drawLine(hx, ry - halfTickH, hx, ry + halfTickH, pTick)
+                    }
+                }
+            }
+
+            Ballistics.ReticleStyle.VORTEX_EBR7C_MRAD_TREE -> {
+                val stepsPerMaj = (reticle.majorSpacing / reticle.minorSpacing).roundToInt()
+                val minorPx     = (reticle.minorSpacing * ppu).toFloat()
+                val majorPx     = (reticle.majorSpacing * ppu).toFloat()
+                val postPx      = reticle.postStart.toFloat() * ppu
+                val circleR     = ppu * 1.0f      // 1 MRAD speed ring radius
+                val treeStep    = reticle.majorSpacing.toInt()
+                val treeStart   = treeStep                              // tree rows begin at 1 MRAD below center
+                val treeDepth   = reticle.vertExtent.toInt() - treeStep // leaves room for the bottom post
+
+                val pThick = ChartPaint().apply {
+                    color = ChartColor.BLACK; strokeWidth = s * 6f
+                }
+                val pThin  = ChartPaint().apply {
+                    color = ChartColor.BLACK; strokeWidth = s.toFloat()
+                }
+                val pTick  = ChartPaint().apply {
+                    color = ChartColor.BLACK; strokeWidth = s * 1.5f
+                }
+                val pNum   = ChartPaint().apply {
+                    color     = ChartColor.BLACK
+                    textSize  = majorPx * 0.48f
+                    bold  = true
+                    textAlign = TextAlign.CENTER
+                }
+
+                cv.drawLine(cx - postPx, cy, cx + postPx, cy, pThin)
+                cv.drawLine(cx - r.toFloat(), cy, cx - postPx, cy, pThick)
+                cv.drawLine(cx + postPx,      cy, cx + r.toFloat(), cy, pThick)
+
+                val majTickH  = majorPx * 0.45f
+                val minTickH  = majorPx * 0.22f
+                val hMaxSteps = (reticle.postStart / reticle.minorSpacing).roundToInt()
+                for (hStep in 1..hMaxSteps) {
+                    val isMaj = hStep % stepsPerMaj == 0
+                    val hx    = hStep * minorPx
+                    val th    = if (isMaj) majTickH else minTickH
+                    cv.drawLine(cx + hx, cy - th, cx + hx, cy + th, pTick)
+                    cv.drawLine(cx - hx, cy - th, cx - hx, cy + th, pTick)
+                    if (isMaj) {
+                        val label = (hStep / stepsPerMaj * treeStep).toString()
+                        cv.drawText(label, cx + hx, cy - th - majorPx * 0.08f, pNum)
+                        cv.drawText(label, cx - hx, cy - th - majorPx * 0.08f, pNum)
+                    }
+                }
+
+                cv.drawCircle(cx, cy, circleR, ChartPaint().apply {
+                    style = PaintStyle.STROKE
+                    color = ChartColor.BLACK
+                    strokeWidth = s * 1.5f
+                })
+
+                cv.drawLine(cx, cy - r.toFloat(), cx, cy - circleR, pThin)
+                val vMaxSteps = floor(((r - circleR) / minorPx).toDouble()).toInt()
+                for (vStep in 1..vMaxSteps) {
+                    val vy    = circleR + vStep * minorPx
+                    val isMaj = vStep % stepsPerMaj == 0
+                    val tw    = if (isMaj) majTickH else minTickH
+                    cv.drawLine(cx - tw, cy - vy, cx + tw, cy - vy, pTick)
+                }
+
+                cv.drawLine(cx, cy + circleR, cx, cy + treeStart * ppu, pThin)
+
+                val dotRad    = (majorPx * 0.13f).coerceAtLeast(s * 3f)
+                val halfTickH = majorPx * 0.20f
+                val pDotFill  = ChartPaint().apply {
+                    color = ChartColor.BLACK; style = PaintStyle.FILL
+                }
+                for (row in treeStart..treeDepth) {
+                    val ry = cy + row * ppu
+                    for (col in -row..row) {
+                        cv.drawCircle(cx + col * ppu, ry, dotRad, pDotFill)
+                    }
+                    for (col in -row until row) {
+                        val hx = cx + (col + 0.5f) * ppu
+                        cv.drawLine(hx, ry - halfTickH, hx, ry + halfTickH, pTick)
+                    }
+                }
+            }
+
+            Ballistics.ReticleStyle.VORTEX_VMR4_MRAD_TREE -> {
+                // Real VMR-4 MRAD reticle (Vortex manual M-00359-0): ladder crosshair with
+                // DOTTED windage drop-lines hanging from each major tick (dots growing in
+                // size with distance — not a dot-grid Christmas tree; that assumption from
+                // an earlier session was wrong). Thick posts begin right after the last
+                // labeled tick (postStart). Top arm length is an estimate — not clearly
+                // legible in the source scan.
+                val stepsPerMaj = (reticle.majorSpacing / reticle.minorSpacing).roundToInt()
+                val minorPx     = (reticle.minorSpacing * ppu).toFloat()
+                val majorPx     = (reticle.majorSpacing * ppu).toFloat()
+                val postPx      = reticle.postStart.toFloat() * ppu
+                val major       = reticle.majorSpacing.toFloat()
+                val topArmMrad  = 4f   // estimate — see note above
+
+                val pThick = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 6f }
+                val pThin  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s.toFloat() }
+                val pTick  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 1.5f }
+                val pNum   = ChartPaint().apply {
+                    color = ChartColor.BLACK; textSize = majorPx * 0.48f
+                    bold = true; textAlign = TextAlign.CENTER
+                }
+                val pDot = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+
+                cv.drawLine(cx - postPx, cy, cx + postPx, cy, pThin)
+                cv.drawLine(cx - r.toFloat(), cy, cx - postPx, cy, pThick)
+                cv.drawLine(cx + postPx, cy, cx + r.toFloat(), cy, pThick)
+                cv.drawLine(cx, cy - topArmMrad * ppu, cx, cy, pThin)
+                cv.drawLine(cx, cy, cx, cy + postPx, pThin)
+                cv.drawLine(cx, cy + postPx, cx, cy + r.toFloat(), pThick)
+
+                val majTickH  = majorPx * 0.45f
+                val minTickH  = majorPx * 0.22f
+                fun tickRow(axisIsY: Boolean, sign: Int, maxV: Float) {
+                    var v = reticle.minorSpacing.toFloat()
+                    while (v <= maxV + 0.001f) {
+                        val isMaj = (mathRound(v / reticle.minorSpacing.toFloat()) % stepsPerMaj) == 0
+                        val th = if (isMaj) majTickH else minTickH
+                        val pos = v * ppu * sign
+                        if (axisIsY) cv.drawLine(cx - th, cy + pos, cx + th, cy + pos, pTick)
+                        else cv.drawLine(cx + pos, cy - th, cx + pos, cy + th, pTick)
+                        if (isMaj) {
+                            val label = mathRound(v).toString()
+                            if (axisIsY) cv.drawText(label, cx + th + majorPx * 0.3f, cy + pos + pNum.textSize * 0.35f, pNum)
+                            else { cv.drawText(label, cx + pos, cy - th - majorPx * 0.08f, pNum); cv.drawText(label, cx + pos, cy + th + pNum.textSize, pNum) }
+                        }
+                        v += reticle.minorSpacing.toFloat()
+                    }
+                }
+                tickRow(false, 1, reticle.postStart.toFloat())
+                tickRow(false, -1, reticle.postStart.toFloat())
+                tickRow(true, -1, topArmMrad)
+                tickRow(true, 1, reticle.postStart.toFloat())
+
+                // Dotted windage drop-lines from each major tick, dots growing with depth
+                val steps = mathRound(reticle.postStart.toFloat() / major)
+                for (i in 1..steps) {
+                    val gx = i * major * ppu
+                    for (sign in listOf(1f, -1f)) {
+                        var dv = reticle.minorSpacing.toFloat()
+                        while (dv <= reticle.postStart.toFloat() + 0.001f) {
+                            val frac = dv / reticle.postStart.toFloat()
+                            val dotRad = (majorPx * (0.05f + 0.10f * frac)).coerceAtLeast(s * 1.5f)
+                            cv.drawCircle(cx + sign * gx, cy + dv * ppu, dotRad, pDot)
+                            dv += reticle.minorSpacing.toFloat()
+                        }
+                    }
+                }
+            }
+
+            Ballistics.ReticleStyle.VORTEX_EBR7C_MOA_TREE -> {
+                // Vortex EBR-7C style: numbered graduated crosshair + dot-grid tree below center.
+                val stepsPerMaj = (reticle.majorSpacing / reticle.minorSpacing).roundToInt() // 4
+                val minorPx     = (reticle.minorSpacing * ppu).toFloat()   // 1 MOA
+                val majorPx     = (reticle.majorSpacing * ppu).toFloat()   // 4 MOA
+                val postPx      = reticle.postStart.toFloat() * ppu         // 26 MOA
+                val treeStep    = reticle.majorSpacing.toInt()              // 4
+                val treeDepth   = reticle.vertExtent.toInt() - treeStep    // 36
+
+                val pThick = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 6f }
+                val pThin  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s.toFloat() }
+                val pTick  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 1.5f }
+                val pNum   = ChartPaint().apply {
+                    color = ChartColor.BLACK; textSize = majorPx * 0.55f
+                    bold = true; textAlign = TextAlign.CENTER
+                }
+                val pNumL  = ChartPaint().apply {
+                    color = ChartColor.BLACK; textSize = majorPx * 0.55f
+                    bold = true; textAlign = TextAlign.LEFT
+                }
+                val pNumR  = ChartPaint().apply {
+                    color = ChartColor.BLACK; textSize = majorPx * 0.55f
+                    bold = true; textAlign = TextAlign.RIGHT
+                }
+
+                // Stadia lines
+                cv.drawLine(cx - postPx, cy, cx + postPx, cy, pThin)
+                cv.drawLine(cx - r.toFloat(), cy, cx - postPx, cy, pThick)
+                cv.drawLine(cx + postPx, cy, cx + r.toFloat(), cy, pThick)
+                cv.drawLine(cx, cy - r.toFloat(), cx, cy, pThin)                          // V above center
+                cv.drawLine(cx, cy, cx, cy + treeDepth * ppu, pThin)                      // V through tree
+                cv.drawLine(cx, cy + treeDepth * ppu, cx, cy + r.toFloat(), pThick)       // V bottom post
+
+                // Horizontal hash marks + labels
+                val majTickH  = majorPx * 0.45f
+                val minTickH  = majorPx * 0.22f
+                val hMaxSteps = (reticle.postStart / reticle.minorSpacing).roundToInt()
+                for (hStep in 1..hMaxSteps) {
+                    val isMaj = hStep % stepsPerMaj == 0
+                    val hx = hStep * minorPx
+                    val th = if (isMaj) majTickH else minTickH
+                    cv.drawLine(cx + hx, cy - th, cx + hx, cy + th, pTick)
+                    cv.drawLine(cx - hx, cy - th, cx - hx, cy + th, pTick)
+                    if (isMaj) {
+                        val label = (hStep / stepsPerMaj * treeStep).toString()
+                        cv.drawText(label, cx + hx, cy - th - majorPx * 0.08f, pNum)
+                        cv.drawText(label, cx - hx, cy - th - majorPx * 0.08f, pNum)
+                    }
+                }
+
+                // Vertical hash marks + labels above center only
+                val vMaxSteps = floor((r / minorPx).toDouble()).toInt()
+                for (vStep in 1..vMaxSteps) {
+                    val vy = vStep * minorPx
+                    if (vy > r) break
+                    val isMaj = vStep % stepsPerMaj == 0
+                    val tw = if (isMaj) majTickH else minTickH
+                    cv.drawLine(cx - tw, cy - vy, cx + tw, cy - vy, pTick)
+                    if (isMaj) {
+                        val label = (vStep / stepsPerMaj * treeStep).toString()
+                        cv.drawText(label, cx + tw + majorPx * 0.12f, cy - vy + pNumL.textSize * 0.35f, pNumL)
+                    }
+                }
+
+                // Center dot (0.14 MOA)
+                cv.drawCircle(cx, cy, (ppu * 0.14f).coerceAtLeast(s * 2f),
+                    ChartPaint().apply { style = PaintStyle.FILL; color = ChartColor.BLACK })
+
+                // Dot-grid tree: rows every treeStep MOA, dots every 2 MOA within row
+                val dotRad    = (majorPx * 0.10f).coerceAtLeast(s * 2f)
+                val halfTickH = majorPx * 0.18f
+                val pDot      = ChartPaint().apply { style = PaintStyle.FILL; color = ChartColor.BLACK }
+                val labelOff  = majorPx * 0.40f
+                var rowMoa    = treeStep
+                while (rowMoa <= treeDepth) {
+                    val ry = cy + rowMoa * ppu
+                    // Dots at every 2 MOA from -rowMoa to +rowMoa
+                    var colMoa = -rowMoa
+                    while (colMoa <= rowMoa) {
+                        cv.drawCircle(cx + colMoa * ppu, ry, dotRad, pDot)
+                        colMoa += 2
+                    }
+                    // 1-MOA intermediate ticks between dots
+                    colMoa = -(rowMoa - 1)
+                    while (colMoa < rowMoa) {
+                        val hx = cx + colMoa * ppu
+                        cv.drawLine(hx, ry - halfTickH, hx, ry + halfTickH, pTick)
+                        colMoa += 2
+                    }
+                    // Row labels at outermost dot ± offset
+                    val outerX = rowMoa * ppu
+                    cv.drawText(rowMoa.toString(), cx - outerX - labelOff, ry + pNumR.textSize * 0.35f, pNumR)
+                    cv.drawText(rowMoa.toString(), cx + outerX + labelOff * 0.5f, ry + pNumL.textSize * 0.35f, pNumL)
+                    rowMoa += treeStep
+                }
+            }
+
+            Ballistics.ReticleStyle.VORTEX_EBR2C_MOA_TREE -> {
+                // Vortex EBR-2C MOA: open-center ladder crosshair + fine dot-grid tree below,
+                // thick posts on left/right/bottom only (no top post). majorSpacing = vertical
+                // numbered-tick AND dot-row spacing (4 MOA); minorSpacing = horizontal
+                // numbered-tick spacing (8 MOA, double the vertical — a real asymmetry, not a
+                // typo); postStart = left/right half-width AND bottom-post depth (37 MOA).
+                val vMajPx  = reticle.majorSpacing.toFloat() * ppu
+                val hMajPx  = reticle.minorSpacing.toFloat() * ppu
+                val postPx  = reticle.postStart.toFloat() * ppu
+                val openGap = (0.25f * ppu).coerceAtLeast(s.toFloat())
+                val treeStep  = reticle.majorSpacing.toInt()
+                val treeDepth = reticle.postStart.toInt() - 1 // last row just short of the post
+
+                val pThick = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 6f }
+                val pThin  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s.toFloat() }
+                val pTick  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 1.5f }
+                val pNum   = ChartPaint().apply {
+                    color = ChartColor.BLACK; textSize = vMajPx * 0.5f
+                    bold = true; textAlign = TextAlign.CENTER
+                }
+                val pNumL  = ChartPaint().apply {
+                    color = ChartColor.BLACK; textSize = vMajPx * 0.5f
+                    bold = true; textAlign = TextAlign.LEFT
+                }
+
+                // Horizontal stadia: thin from the open-center gap to the posts, thick posts to the edge
+                cv.drawLine(cx - postPx, cy, cx - openGap, cy, pThin)
+                cv.drawLine(cx + openGap, cy, cx + postPx, cy, pThin)
+                cv.drawLine(cx - r.toFloat(), cy, cx - postPx, cy, pThick)
+                cv.drawLine(cx + postPx, cy, cx + r.toFloat(), cy, pThick)
+
+                // Vertical stadia: thin all the way above center (no top post), thin through
+                // the tree, thick bottom post
+                cv.drawLine(cx, cy - r.toFloat(), cx, cy - openGap, pThin)
+                cv.drawLine(cx, cy + openGap, cx, cy + treeDepth * ppu, pThin)
+                cv.drawLine(cx, cy + treeDepth * ppu, cx, cy + r.toFloat(), pThick)
+
+                // Horizontal numbered ticks
+                val hTickH = vMajPx * 0.4f
+                var hMoa = reticle.minorSpacing
+                while (hMoa.toFloat() * ppu < postPx) {
+                    val hx = hMoa.toFloat() * ppu
+                    cv.drawLine(cx + hx, cy - hTickH, cx + hx, cy + hTickH, pTick)
+                    cv.drawLine(cx - hx, cy - hTickH, cx - hx, cy + hTickH, pTick)
+                    val label = hMoa.toInt().toString()
+                    cv.drawText(label, cx + hx, cy - hTickH - vMajPx * 0.1f, pNum)
+                    cv.drawText(label, cx - hx, cy - hTickH - vMajPx * 0.1f, pNum)
+                    hMoa += reticle.minorSpacing
+                }
+
+                // Vertical numbered ticks above center
+                val vTickH = vMajPx * 0.4f
+                var vMoa = reticle.majorSpacing
+                while (vMoa.toFloat() * ppu < r) {
+                    val vy = vMoa.toFloat() * ppu
+                    cv.drawLine(cx - vTickH, cy - vy, cx + vTickH, cy - vy, pTick)
+                    cv.drawText(vMoa.toInt().toString(), cx + vTickH + vMajPx * 0.15f, cy - vy + pNumL.textSize * 0.35f, pNumL)
+                    vMoa += reticle.majorSpacing
+                }
+
+                // Dot-grid tree: rows every treeStep MOA, fine dots at 0.3 MOA pitch, widening pyramid
+                val dotRad = (ppu * 0.03f).coerceAtLeast(s.toFloat())
+                val pDot   = ChartPaint().apply { style = PaintStyle.FILL; color = ChartColor.BLACK }
+                var rowMoa = treeStep
+                while (rowMoa <= treeDepth) {
+                    val ry = cy + rowMoa * ppu
+                    var colMoa = -rowMoa.toFloat()
+                    while (colMoa <= rowMoa) {
+                        cv.drawCircle(cx + colMoa * ppu, ry, dotRad, pDot)
+                        colMoa += 0.3f
+                    }
+                    rowMoa += treeStep
+                }
+            }
+
+            Ballistics.ReticleStyle.VORTEX_EBR2C_MRAD_TREE -> {
+                // Vortex EBR-2C MRAD: same design as the MOA version, but with a real
+                // asymmetry of its own — dot-tree rows are twice as dense as the numbered
+                // ticks (rows every 1 mil = majorSpacing, ticks every 2 mil = minorSpacing,
+                // used for BOTH axes here since horizontal and vertical numbering match,
+                // unlike the MOA version's 2x horizontal spacing). postStart = left/right
+                // half-width AND bottom-post depth (9.1 mil).
+                val tickPx  = reticle.minorSpacing.toFloat() * ppu
+                val postPx  = reticle.postStart.toFloat() * ppu
+                val openGap = (0.06f * ppu).coerceAtLeast(s.toFloat())
+                val treeStep  = reticle.majorSpacing.toFloat()
+                val treeDepth = reticle.postStart.toInt() // last row (9) is < postStart (9.1)
+
+                val pThick = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 6f }
+                val pThin  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s.toFloat() }
+                val pTick  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 1.5f }
+                val pNum   = ChartPaint().apply {
+                    color = ChartColor.BLACK; textSize = tickPx * 0.6f
+                    bold = true; textAlign = TextAlign.CENTER
+                }
+                val pNumL  = ChartPaint().apply {
+                    color = ChartColor.BLACK; textSize = tickPx * 0.6f
+                    bold = true; textAlign = TextAlign.LEFT
+                }
+
+                cv.drawLine(cx - postPx, cy, cx - openGap, cy, pThin)
+                cv.drawLine(cx + openGap, cy, cx + postPx, cy, pThin)
+                cv.drawLine(cx - r.toFloat(), cy, cx - postPx, cy, pThick)
+                cv.drawLine(cx + postPx, cy, cx + r.toFloat(), cy, pThick)
+
+                cv.drawLine(cx, cy - r.toFloat(), cx, cy - openGap, pThin)
+                cv.drawLine(cx, cy + openGap, cx, cy + treeDepth * ppu, pThin)
+                cv.drawLine(cx, cy + treeDepth * ppu, cx, cy + r.toFloat(), pThick)
+
+                val tickH = tickPx * 0.4f
+                var hMil = reticle.minorSpacing
+                while (hMil.toFloat() * ppu < postPx) {
+                    val hx = hMil.toFloat() * ppu
+                    cv.drawLine(cx + hx, cy - tickH, cx + hx, cy + tickH, pTick)
+                    cv.drawLine(cx - hx, cy - tickH, cx - hx, cy + tickH, pTick)
+                    val label = hMil.toInt().toString()
+                    cv.drawText(label, cx + hx, cy - tickH - tickPx * 0.15f, pNum)
+                    cv.drawText(label, cx - hx, cy - tickH - tickPx * 0.15f, pNum)
+                    hMil += reticle.minorSpacing
+                }
+                var vMil = reticle.minorSpacing
+                while (vMil.toFloat() * ppu < r) {
+                    val vy = vMil.toFloat() * ppu
+                    cv.drawLine(cx - tickH, cy - vy, cx + tickH, cy - vy, pTick)
+                    cv.drawText(vMil.toInt().toString(), cx + tickH + tickPx * 0.2f, cy - vy + pNumL.textSize * 0.35f, pNumL)
+                    vMil += reticle.minorSpacing
+                }
+
+                // Dot-grid tree: rows every treeStep (1) mil, fine dots at .075 mil pitch
+                val dotRad = (ppu * 0.03f).coerceAtLeast(s.toFloat())
+                val pDot   = ChartPaint().apply { style = PaintStyle.FILL; color = ChartColor.BLACK }
+                var rowMil = treeStep
+                while (rowMil <= treeDepth) {
+                    val ry = cy + rowMil * ppu
+                    var colMil = -rowMil
+                    while (colMil <= rowMil) {
+                        cv.drawCircle(cx + colMil * ppu, ry, dotRad, pDot)
+                        colMil += 0.075f
+                    }
+                    rowMil += treeStep
+                }
+            }
+
+            Ballistics.ReticleStyle.VORTEX_VMR4_MOA_TREE -> {
+                // Real VMR-4 MOA reticle (Vortex manual M-00358-0): ladder crosshair with
+                // DOTTED windage drop-lines hanging from each major tick (dots growing in
+                // size with distance — not a dot-grid Christmas tree; that assumption from
+                // an earlier session was wrong, same fix as the MRAD variant). Thick posts
+                // begin right after the last labeled tick (postStart = 24). Top arm length
+                // is an estimate — not clearly legible in the source scan.
+                val stepsPerMaj = (reticle.majorSpacing / reticle.minorSpacing).roundToInt()
+                val majorPx     = (reticle.majorSpacing * ppu).toFloat()
+                val postPx      = reticle.postStart.toFloat() * ppu
+                val major       = reticle.majorSpacing.toFloat()
+                val topArmMoa   = 8f   // estimate — see note above
+
+                val pThick = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 6f }
+                val pThin  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s.toFloat() }
+                val pTick  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 1.5f }
+                val pNum   = ChartPaint().apply {
+                    color = ChartColor.BLACK; textSize = majorPx * 0.55f
+                    bold = true; textAlign = TextAlign.CENTER
+                }
+                val pDot = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+
+                cv.drawLine(cx - postPx, cy, cx + postPx, cy, pThin)
+                cv.drawLine(cx - r.toFloat(), cy, cx - postPx, cy, pThick)
+                cv.drawLine(cx + postPx, cy, cx + r.toFloat(), cy, pThick)
+                cv.drawLine(cx, cy - topArmMoa * ppu, cx, cy, pThin)
+                cv.drawLine(cx, cy, cx, cy + postPx, pThin)
+                cv.drawLine(cx, cy + postPx, cx, cy + r.toFloat(), pThick)
+
+                val majTickH  = majorPx * 0.45f
+                val minTickH  = majorPx * 0.22f
+                fun tickRow(axisIsY: Boolean, sign: Int, maxV: Float) {
+                    var v = reticle.minorSpacing.toFloat()
+                    while (v <= maxV + 0.001f) {
+                        val isMaj = (mathRound(v / reticle.minorSpacing.toFloat()) % stepsPerMaj) == 0
+                        val th = if (isMaj) majTickH else minTickH
+                        val pos = v * ppu * sign
+                        if (axisIsY) cv.drawLine(cx - th, cy + pos, cx + th, cy + pos, pTick)
+                        else cv.drawLine(cx + pos, cy - th, cx + pos, cy + th, pTick)
+                        if (isMaj) {
+                            val label = mathRound(v).toString()
+                            if (axisIsY) cv.drawText(label, cx + th + majorPx * 0.3f, cy + pos + pNum.textSize * 0.35f, pNum)
+                            else { cv.drawText(label, cx + pos, cy - th - majorPx * 0.08f, pNum); cv.drawText(label, cx + pos, cy + th + pNum.textSize, pNum) }
+                        }
+                        v += reticle.minorSpacing.toFloat()
+                    }
+                }
+                tickRow(false, 1, reticle.postStart.toFloat())
+                tickRow(false, -1, reticle.postStart.toFloat())
+                tickRow(true, -1, topArmMoa)
+                tickRow(true, 1, reticle.postStart.toFloat())
+
+                // Dotted windage drop-lines from each major tick, dots growing with depth
+                val steps = mathRound(reticle.postStart.toFloat() / major)
+                for (i in 1..steps) {
+                    val gx = i * major * ppu
+                    for (sign in listOf(1f, -1f)) {
+                        var dv = reticle.minorSpacing.toFloat()
+                        while (dv <= reticle.postStart.toFloat() + 0.001f) {
+                            val frac = dv / reticle.postStart.toFloat()
+                            val dotRad = (majorPx * (0.05f + 0.10f * frac)).coerceAtLeast(s * 1.5f)
+                            cv.drawCircle(cx + sign * gx, cy + dv * ppu, dotRad, pDot)
+                            dv += reticle.minorSpacing.toFloat()
+                        }
+                    }
+                }
+            }
+
+            Ballistics.ReticleStyle.ACOG_CHEVRON -> {
+                // majorSpacing = 2.77: chevron base half-width (MOA) — 19" at 300m
+                // minorSpacing = 3.5:  chevron depth tip-to-base (MOA)
+                // holdoverMarks: BDC stadia depths below tip (MOA) for 400–800m
+                val chevHW = reticle.majorSpacing.toFloat() * ppu   // chevron base half-width
+                val chevH  = reticle.minorSpacing.toFloat() * ppu   // chevron tip-to-base depth
+                val baseY  = cy + chevH                              // y of chevron base
+                // Stadia half-widths for 400–800m (19" ranging, scale = 300m/range)
+                val stadiaHW = floatArrayOf(2.08f, 1.66f, 1.39f, 1.19f, 1.04f)
+                val pChev = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 3f; strokeCap = StrokeCap.ROUND }
+                val pSta  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 2f }
+                // Thin vertical post above chevron tip (to scope top)
+                cv.drawLine(cx, sectionTop, cx, cy, pLine)
+                // Chevron arms: tip at (cx, cy), open downward
+                cv.drawLine(cx, cy, cx - chevHW, baseY, pChev)
+                cv.drawLine(cx, cy, cx + chevHW, baseY, pChev)
+                // Vertical BDC stadia arm from chevron base to scope bottom
+                cv.drawLine(cx, baseY, cx, sectionTop + sectionH, pLine)
+                // BDC stadia marks (widths decrease with distance — ranging feature)
+                reticle.holdoverMarks.forEachIndexed { idx, h ->
+                    val hy = cy + h.toFloat() * ppu
+                    val hw = if (idx < stadiaHW.size) stadiaHW[idx] * ppu else 1.0f * ppu
+                    cv.drawLine(cx - hw, hy, cx + hw, hy, pSta)
+                }
+            }
+
+            Ballistics.ReticleStyle.ACOG_DONUT -> {
+                // majorSpacing = 2.0: donut ring radius (MOA)
+                // minorSpacing = 0.3: center dot radius (MOA)
+                // holdoverMarks: BDC stadia depths below center (MOA) for 400–800m
+                val ringR  = reticle.majorSpacing.toFloat() * ppu
+                val dotR   = (reticle.minorSpacing.toFloat() * ppu).coerceAtLeast(s * 2f)
+                val stadiaHW = floatArrayOf(2.08f, 1.66f, 1.39f, 1.19f, 1.04f)
+                val pRing  = ChartPaint().apply { style = PaintStyle.STROKE; color = ChartColor.BLACK; strokeWidth = s * 2f }
+                val pFill  = ChartPaint().apply { style = PaintStyle.FILL; color = ChartColor.BLACK }
+                val pSta   = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 2f }
+                // Thin vertical crosshair above and below ring
+                cv.drawLine(cx, sectionTop, cx, cy - ringR, pLine)
+                cv.drawLine(cx, cy + ringR, cx, sectionTop + sectionH, pLine)
+                // Donut ring and center dot
+                cv.drawCircle(cx, cy, ringR, pRing)
+                cv.drawCircle(cx, cy, dotR, pFill)
+                // BDC stadia (widths narrow with distance — 19" ranging)
+                reticle.holdoverMarks.forEachIndexed { idx, h ->
+                    val hy = cy + h.toFloat() * ppu
+                    val hw = if (idx < stadiaHW.size) stadiaHW[idx] * ppu else 1.0f * ppu
+                    cv.drawLine(cx - hw, hy, cx + hw, hy, pSta)
+                }
+            }
+
+            Ballistics.ReticleStyle.CHEVRON_BDC -> {
+                // UUQ Ranger ER Arrow BDC: separated sidebars, red arrow, and lower BDC ladder.
+                // windageMarks: [innerEdge, interiorTick..., outerEdge] for H arm segments each side
+                // holdoverMarks: labeled BDC tick positions (MOA below center); etched as numbers in glass
+                val chevHW   = reticle.majorSpacing.toFloat() * ppu
+                val chevH    = reticle.minorSpacing.toFloat() * ppu
+                val tipY     = cy - chevH
+                val baseY    = cy + ppu * 0.15f
+                val stemTop  = cy + ppu * 0.55f
+                val armTHH   = ppu * 0.48f
+                val armSHH   = ppu * 0.28f
+                val bdcMHW   = ppu * 0.58f
+                val bdcMinHW = ppu * 0.42f
+                val pChev   = ChartPaint().apply {
+                    color = ChartColor.rgb(225, 35, 35)
+                    strokeWidth = (s * 2.2f).coerceAtLeast(ppu * 0.10f)
+                    strokeCap = StrokeCap.SQUARE
+                    strokeJoin = StrokeJoin.MITER
+                }
+                val pArm    = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 1.4f }
+                val pPost   = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 1.35f }
+                val pLbl    = ChartPaint().apply {
+                    color = ChartColor.BLACK
+                    textSize = (ppu * 0.58f).coerceAtLeast(s * 5f)
+                    textAlign = TextAlign.LEFT
+                }
+                // Two separate H arm segments with no line through the arrow.
+                if (reticle.windageMarks.size >= 2) {
+                    val innerMoa = reticle.windageMarks.first().toFloat()
+                    val outerMoa = reticle.windageMarks.last().toFloat()
+                    for (sign in listOf(1f, -1f)) {
+                        cv.drawLine(cx + sign * innerMoa * ppu, cy, cx + sign * outerMoa * ppu, cy, pArm)
+                        reticle.windageMarks.forEachIndexed { idx, wm ->
+                            val wx = cx + sign * wm.toFloat() * ppu
+                            val halfH = if (idx == 0 || idx == 2) armTHH else armSHH
+                            cv.drawLine(wx, cy - halfH, wx, cy + halfH, pArm)
+                        }
+                    }
+                }
+
+                // BDC stem starts below the red arrow. The visible ladder begins at 4 MOA.
+                val maxTick = 11
+                cv.drawLine(cx, stemTop, cx, cy + maxTick * ppu, pPost)
+                val labelSet = reticle.holdoverMarks.map { it.toInt() }.toHashSet()
+                for (i in 4..maxTick) {
+                    val ty = cy + i * ppu
+                    val hw = if (i in labelSet) bdcMHW else bdcMinHW
+                    cv.drawLine(cx - hw, ty, cx + hw, ty, pPost)
+                    if (i in labelSet) cv.drawText(i.toString(), cx + bdcMHW + s * 2f, ty + pLbl.textSize * 0.35f, pLbl)
+                }
+
+                // Red arrow/chevron above the stem, open at the bottom.
+                cv.drawLine(cx, tipY, cx - chevHW, baseY, pChev)
+                cv.drawLine(cx, tipY, cx + chevHW, baseY, pChev)
+            }
+
+            Ballistics.ReticleStyle.LEAD_RINGS -> {
+                // holdoverMarks: ring radii in MOA for each lead ring (10/20/30/40 mph, or custom)
+                // majorSpacing: mph per ring step — used to generate "N mph" labels (10 = 10/20/30/40)
+                val pRing = ChartPaint().apply {
+                    style = PaintStyle.STROKE; color = ChartColor.BLACK; strokeWidth = s * 2f
+                }
+                val pLbl = ChartPaint().apply {
+                    color = ChartColor.BLACK
+                    textSize = (ppu * 8f).coerceAtLeast(s * 5f).coerceAtMost(ppu * 18f)
+                    textAlign = TextAlign.LEFT
+                }
+                val mphStep = reticle.majorSpacing.toInt().coerceAtLeast(1)
+                // Thin full crosshair
+                cv.drawLine(cx - r.toFloat(), cy, cx + r.toFloat(), cy, pLine)
+                cv.drawLine(cx, sectionTop, cx, sectionTop + sectionH, pLine)
+                // Concentric lead rings with speed labels at top-right of each ring
+                reticle.holdoverMarks.forEachIndexed { idx, rm ->
+                    val rr = rm.toFloat() * ppu
+                    cv.drawCircle(cx, cy, rr, pRing)
+                    val mph = (idx + 1) * mphStep
+                    val lx = cx + rr * 0.707f + s * 2f
+                    val ly = cy - rr * 0.707f - s * 2f
+                    cv.drawText("$mph mph", lx, ly, pLbl)
+                }
+            }
+
+            Ballistics.ReticleStyle.SPIDER_SIGHT -> {
+                // majorSpacing = outer ring radius (MOA)
+                // minorSpacing = center ring radius (MOA)
+                // windageMarks[0] = bead position on all 4 spokes (MOA from center)
+                val outerR  = reticle.majorSpacing.toFloat() * ppu
+                val innerR  = reticle.minorSpacing.toFloat() * ppu
+                val beadR   = (ppu * 4f).coerceAtLeast(s * 2.5f)
+                val tickLen = outerR * 0.09f
+                val diagonal = 0.70711f   // cos/sin(45°)
+                val pOuter  = ChartPaint().apply { style = PaintStyle.STROKE; color = ChartColor.BLACK; strokeWidth = s * 4f }
+                val pInner  = ChartPaint().apply { style = PaintStyle.STROKE; color = ChartColor.BLACK; strokeWidth = s * 2f }
+                val pSpoke  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 2f }
+                val pBead   = ChartPaint().apply { style = PaintStyle.FILL; color = ChartColor.BLACK }
+                // Outer ring (outside clip so it's always fully visible)
+                cv.drawCircle(cx, cy, outerR, pOuter)
+                // 4 diagonal tick marks at 45°/135°/225°/315° (pointing inward)
+                for (dx in listOf(diagonal, -diagonal)) {
+                    for (dy in listOf(diagonal, -diagonal)) {
+                        cv.drawLine(cx + dx * outerR, cy + dy * outerR,
+                                    cx + dx * (outerR - tickLen), cy + dy * (outerR - tickLen), pSpoke)
+                    }
+                }
+                // 4 crosshair spokes from inner ring to outer ring
+                cv.drawLine(cx + innerR, cy, cx + outerR, cy, pSpoke)
+                cv.drawLine(cx - innerR, cy, cx - outerR, cy, pSpoke)
+                cv.drawLine(cx, cy - innerR, cx, cy - outerR, pSpoke)
+                cv.drawLine(cx, cy + innerR, cx, cy + outerR, pSpoke)
+                // Center ring
+                cv.drawCircle(cx, cy, innerR, pInner)
+                // Beads on all 4 spokes at windageMarks[0] radius
+                if (reticle.windageMarks.isNotEmpty()) {
+                    val br = reticle.windageMarks[0].toFloat() * ppu
+                    cv.drawCircle(cx + br, cy, beadR, pBead)
+                    cv.drawCircle(cx - br, cy, beadR, pBead)
+                    cv.drawCircle(cx, cy - br, beadR, pBead)
+                    cv.drawCircle(cx, cy + br, beadR, pBead)
+                }
+            }
+
+            Ballistics.ReticleStyle.SIG_FL4 -> {
+                // SIG manual p.17: dimensions are MOA at max magnification unless marked degrees.
+                // Open outlines/arcs in the source diagram are measurement callouts, not reticle lines.
+                val crossW    = (0.25f * ppu).coerceAtLeast(s.toFloat())
+                val lineW     = (0.45f * ppu).coerceAtLeast(s * 1.25f)
+                val markerHW  = 0.75f * ppu
+                val bdcStart  = 1.59f * ppu
+                val triLen    = 0.75f * ppu
+                val triHH     = 0.38f * ppu
+                val lowerTip  = cy + 5.73f * ppu
+                val lowerEnd  = cy + 20.22f * ppu
+                val horizontalTriangles = listOf(3.13f, 5.95f)
+                val horizontalHashes = listOf(9.37f, 13.48f)
+                val bdcRows = listOf(2.86f, 3.44f, 4.30f, 5.73f)
+                val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+                val pCross = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = crossW }
+                val pRow  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = lineW }
+
+                cv.drawLine(cx - r.toFloat(), cy, cx + r.toFloat(), cy, pCross)
+                cv.drawLine(cx, cy - r.toFloat(), cx, cy + lowerTip, pCross)
+
+                // Two filled horizontal reference triangles per side.
+                for (triMoa in horizontalTriangles) {
+                    val tx = triMoa * ppu
+                    cv.drawPath(ChartPath().apply {
+                        moveTo(cx - tx + triLen * 0.5f, cy)
+                        lineTo(cx - tx - triLen * 0.5f, cy - triHH)
+                        lineTo(cx - tx - triLen * 0.5f, cy + triHH)
+                        close()
+                    }, pFill)
+                    cv.drawPath(ChartPath().apply {
+                        moveTo(cx + tx - triLen * 0.5f, cy)
+                        lineTo(cx + tx + triLen * 0.5f, cy - triHH)
+                        lineTo(cx + tx + triLen * 0.5f, cy + triHH)
+                        close()
+                    }, pFill)
+                }
+
+                // One outer horizontal hash per side; other nearby lines in the manual are dimension leaders.
+                for (hashMoa in horizontalHashes) {
+                    val wx = hashMoa * ppu
+                    cv.drawLine(cx + wx, cy - markerHW, cx + wx, cy + markerHW, pRow)
+                    cv.drawLine(cx - wx, cy - markerHW, cx - wx, cy + markerHW, pRow)
+                }
+
+                for (yMoa in bdcRows) {
+                    val hy = cy + yMoa * ppu
+                    cv.drawLine(cx - markerHW, hy, cx + markerHW, hy, pRow)
+                }
+                cv.drawLine(cx, cy + bdcStart, cx, lowerTip, pCross)
+
+                val lowerH = lowerEnd - lowerTip
+                val lowerHalf = kotlin.math.tan(7.5 * (PI / 180.0)).toFloat() * lowerH
+                cv.drawPath(ChartPath().apply {
+                    moveTo(cx, lowerTip)
+                    lineTo(cx - lowerHalf, lowerEnd)
+                    lineTo(cx + lowerHalf, lowerEnd)
+                    close()
+                }, pFill)
+            }
+
+            Ballistics.ReticleStyle.RING_BDC -> {
+                // Ring drawn outside clip; inside: full crosshair, center circle,
+                // lead tick marks on H arm, fine BDC ticks, tapered thick post below postStart
+                val cRingR = (reticle.minorSpacing.toFloat() * ppu).coerceAtLeast(s * 2f)
+                val pThin  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s.toFloat() }
+                val pMed   = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 2f }
+                val pPost  = ChartPaint().apply { style = PaintStyle.FILL; color = ChartColor.BLACK }
+
+                // Full thin crosshair
+                cv.drawLine(cx, cy - r.toFloat(), cx, cy + r.toFloat(), pThin)
+                cv.drawLine(cx - r.toFloat(), cy, cx + r.toFloat(), cy, pThin)
+
+                // Small center circle (open)
+                cv.drawCircle(cx, cy, cRingR, ChartPaint().apply {
+                    style = PaintStyle.STROKE; color = ChartColor.BLACK; strokeWidth = s.toFloat()
+                })
+
+                // Lead/moving-target tick marks on H arm
+                val leadHW = ppu * 0.65f
+                for (wm in reticle.windageMarks) {
+                    val wx = wm.toFloat() * ppu
+                    cv.drawLine(cx + wx, cy - leadHW, cx + wx, cy + leadHW, pMed)
+                    cv.drawLine(cx - wx, cy - leadHW, cx - wx, cy + leadHW, pMed)
+                }
+
+                // Fine BDC ticks (0.8 MOA half-width each side)
+                val fineHW = 0.8f * ppu
+                for (h in reticle.holdoverMarks) {
+                    val hy = cy + h.toFloat() * ppu
+                    cv.drawLine(cx - fineHW, hy, cx + fineHW, hy, pMed)
+                }
+
+                // Tapered thick post: 4.5 MOA half-width at postStart, 8.9 MOA at scope edge
+                if (reticle.postStart > 0.0) {
+                    val postY  = cy + reticle.postStart.toFloat() * ppu
+                    val topHW  = 4.5f * ppu
+                    val botHW  = 8.9f * ppu
+                    val edgeY  = cy + r.toFloat()
+                    cv.drawPath(ChartPath().apply {
+                        moveTo(cx - topHW, postY)
+                        lineTo(cx + topHW, postY)
+                        lineTo(cx + botHW, edgeY)
+                        lineTo(cx - botHW, edgeY)
+                        close()
+                    }, pPost)
+                }
+            }
+
+            Ballistics.ReticleStyle.SIG_MRAD_MILLING -> {
+                // SIG Tango-MSR MRAD Milling 2.0: fine ladder crosshair (numbered every
+                // 2 MRAD), short 4-MRAD top post, thick outer posts beyond postStart, and
+                // thin vertical drop-lines hanging straight down from each major windage
+                // tick (no horizontal rungs — verified against manual diagram, not a mesh).
+                // Source: TANGO-MSR Operator's Manual p.28.
+                val minor      = reticle.minorSpacing.toFloat()   // 0.2 MRAD
+                val major      = reticle.majorSpacing.toFloat()   // 2 MRAD
+                val postPx     = reticle.postStart.toFloat() * ppu
+                val topArmMrad = major * 2f                       // short top post, 4 MRAD
+
+                val pThin  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s.toFloat() }
+                val pMaj2  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 1.5f }
+                val pThick = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 6f }
+                val pNum   = ChartPaint().apply {
+                    color = ChartColor.BLACK; textSize = ppu * major * 0.30f
+                    bold = true; textAlign = TextAlign.CENTER
+                }
+
+                // Thin crosshair core + thick outer posts (H) and bottom post (V)
+                cv.drawLine(cx - postPx, cy, cx + postPx, cy, pThin)
+                cv.drawLine(cx - r.toFloat(), cy, cx - postPx, cy, pThick)
+                cv.drawLine(cx + postPx, cy, cx + r.toFloat(), cy, pThick)
+                cv.drawLine(cx, cy - topArmMrad * ppu, cx, cy, pThin)
+                cv.drawLine(cx, cy, cx, cy + postPx, pThin)
+                cv.drawLine(cx, cy + postPx, cx, cy + r.toFloat(), pThick)
+
+                // Fine ladder ticks every minorSpacing, longer + numbered every majorSpacing
+                fun tickRow(axisIsY: Boolean, sign: Int, maxMrad: Float) {
+                    var v = minor
+                    while (v <= maxMrad + 0.001f) {
+                        val isMaj = (mathRound(v / minor) % mathRound(major / minor)) == 0
+                        val len = if (isMaj) ppu * major * 0.14f else ppu * major * 0.07f
+                        val pos = v * ppu * sign
+                        val paint = if (isMaj) pMaj2 else pThin
+                        if (axisIsY) cv.drawLine(cx - len, cy + pos, cx + len, cy + pos, paint)
+                        else cv.drawLine(cx + pos, cy - len, cx + pos, cy + len, paint)
+                        if (isMaj) {
+                            val label = mathRound(v).toString()
+                            if (axisIsY) cv.drawText(label, cx - len - ppu * major * 0.28f, cy + pos + ppu * major * 0.10f, pNum)
+                            else cv.drawText(label, cx + pos, cy - len - ppu * major * 0.10f, pNum)
+                        }
+                        v += minor
+                    }
+                }
+                tickRow(false,  1, reticle.postStart.toFloat())
+                tickRow(false, -1, reticle.postStart.toFloat())
+                tickRow(true,  -1, topArmMrad)
+                tickRow(true,   1, reticle.postStart.toFloat())
+
+                // Thin vertical drop-lines from each major windage tick, straight down
+                // to the same depth as the elevation post — no horizontal connectors.
+                val steps = mathRound(reticle.postStart.toFloat() / major)
+                for (i in 1..steps) {
+                    val gx = i * major * ppu
+                    cv.drawLine(cx + gx, cy, cx + gx, cy + postPx, pThin)
+                    cv.drawLine(cx - gx, cy, cx - gx, cy + postPx, pThin)
+                }
+            }
+
+            Ballistics.ReticleStyle.SIG_MOA_MILLING -> {
+                // SIG Tango-MSR MOA Milling 2.0: plain 4-way ladder/comb crosshair,
+                // numbered every 2 MOA, no drop-lines or mesh (distinct from the MRAD
+                // version). Top post is short (10 MOA); bottom post is long (32 MOA);
+                // thick outer posts beyond ±30 MOA horizontally / 32 MOA below center.
+                // Source: TANGO-MSR Operator's Manual p.30.
+                val minor     = reticle.minorSpacing.toFloat()   // 0.5 MOA
+                val major     = reticle.majorSpacing.toFloat()   // 2 MOA
+                val postPx    = reticle.postStart.toFloat() * ppu  // ±30 MOA H thick-post threshold
+                val topArmMoa = 10f                                // hardcoded from manual diagram
+                val botDepth  = 32f                                // hardcoded from manual diagram
+                val botPx     = botDepth * ppu
+
+                val pThin  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 1.5f }
+                val pMaj2  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 2.5f }
+                val pThick = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 6f }
+                val pNum   = ChartPaint().apply {
+                    color = ChartColor.BLACK; textSize = ppu * major * 0.55f
+                    bold = true; textAlign = TextAlign.CENTER
+                }
+
+                cv.drawLine(cx - postPx, cy, cx + postPx, cy, pThin)
+                cv.drawLine(cx - r.toFloat(), cy, cx - postPx, cy, pThick)
+                cv.drawLine(cx + postPx, cy, cx + r.toFloat(), cy, pThick)
+                cv.drawLine(cx, cy - topArmMoa * ppu, cx, cy, pThin)
+                cv.drawLine(cx, cy, cx, cy + botPx, pThin)
+                cv.drawLine(cx, cy + botPx, cx, cy + r.toFloat(), pThick)
+
+                fun tickRow(axisIsY: Boolean, sign: Int, maxMoa: Float) {
+                    var v = minor
+                    while (v <= maxMoa + 0.001f) {
+                        val isMaj = (mathRound(v / minor) % mathRound(major / minor)) == 0
+                        val len = if (isMaj) ppu * major * 0.55f else ppu * major * 0.30f
+                        val pos = v * ppu * sign
+                        val paint = if (isMaj) pMaj2 else pThin
+                        if (axisIsY) cv.drawLine(cx - len, cy + pos, cx + len, cy + pos, paint)
+                        else cv.drawLine(cx + pos, cy - len, cx + pos, cy + len, paint)
+                        if (isMaj) {
+                            val label = mathRound(v).toString()
+                            if (axisIsY) cv.drawText(label, cx - len - ppu * major * 0.32f, cy + pos + ppu * major * 0.16f, pNum)
+                            else cv.drawText(label, cx + pos, cy - len - ppu * major * 0.16f, pNum)
+                        }
+                        v += minor
+                    }
+                }
+                tickRow(false,  1, reticle.postStart.toFloat())
+                tickRow(false, -1, reticle.postStart.toFloat())
+                tickRow(true,  -1, topArmMoa)
+                tickRow(true,   1, botDepth)
+            }
+
+            else -> {
+                // Hash / Dot / Christmas tree
+                cv.drawLine(cx, sectionTop, cx, sectionTop + sectionH, pLine)
+                cv.drawLine(cx - r.toFloat(), cy, cx + r.toFloat(), cy, pLine)
+
+                val stepSz        = if (reticle.minorSpacing > 0) reticle.minorSpacing else reticle.majorSpacing
+                val stepsPerMajor = if (reticle.minorSpacing > 0) (reticle.majorSpacing / reticle.minorSpacing).roundToInt() else 1
+                val stepCount     = (reticle.vertExtent / stepSz).roundToInt()
+                val pMin = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s.toFloat() }
+
+                for (i in 1..stepCount) {
+                    val isMaj = i % stepsPerMajor == 0
+                    val hw    = if (isMaj) r * 0.44f else r * 0.22f
+                    val paint = if (isMaj) pMaj else pMin
+                    for (sign in listOf(1f, -1f)) {
+                        val y = cy + sign * i * stepSz.toFloat() * ppu
+                        when (reticle.style) {
+                            Ballistics.ReticleStyle.DOT ->
+                                if (isMaj) cv.drawCircle(cx, y,
+                                    (ppu * stepSz * 0.28f).toFloat().coerceAtLeast(s * 2f), pDot)
+                            Ballistics.ReticleStyle.HASH ->
+                                cv.drawLine(cx - hw, y, cx + hw, y, paint)
+                            Ballistics.ReticleStyle.CHRISTMAS_TREE -> {
+                                val extra = if (sign > 0) i * stepSz.toFloat() * ppu * 0.20f else 0f
+                                cv.drawLine(cx - hw - extra, y, cx + hw + extra, y, paint)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Colored trajectory hash marks on the vertical stadia — drawn inside the circle
+        // so they appear as horizontal tick marks crossing the crosshair at each holdover position
+        val dotR = (r * 0.045f).coerceAtLeast(s * 3f)
+        for (c in callouts) {
+            cv.drawCircle(c.x, c.y, dotR,
+                ChartPaint().apply { style = PaintStyle.FILL; this.color = c.color })
+        }
+    }
+
+    // ---- colored leader lines + labels (outside circle) ----
+    val lineStartX = cx + r + s * 10f
+    val textX      = w * 0.65f
+    for (c in callouts) {
+        cv.drawLine(lineStartX, c.y, textX - s * 6f, c.y, ChartPaint(antiAlias = false).apply {
+            this.color = c.color; strokeWidth = s * 1.5f
+            dash = floatArrayOf(s * 5f, s * 3f)
+        })
+        cv.drawText(c.label, textX, c.y + bsz * 0.33f,
+            ChartPaint().apply {
+                this.color = c.color; textSize = bsz * 0.80f; bold = true
+            })
+    }
+}
+
+/**
+ * Renders just the reticle illustration for on-screen display (2× scale, 1100×560 px).
+ * [newCanvas] is called once with the image size and must return a canvas over a fresh
+ * image of that size; the caller owns the image.
+ */
+fun renderReticle(
+    newCanvas: (width: Int, height: Int) -> ChartCanvas,
+    result: Ballistics.MpbrResult,
+    reticle: Ballistics.ReticlePreset,
+    targetOnlyRow: Ballistics.TrajectoryRow? = null,
+    magFactor: Double = 1.0
+) {
+    val w   = 1100
+    val h   = 560
+    val s   = 2
+    val bsz = 12f * s
+    val cv  = newCanvas(w, h)
+    cv.drawColor(ChartColor.WHITE)
+    drawReticleSection(cv, w, result, reticle, 0f, h.toFloat(), bsz, s, targetOnlyRow, magFactor)
+}
+
+/**
+ * Renders a DOPE card, 1200 px wide (3× scale so text is sharp when viewed or printed).
+ * Height depends on content; [newCanvas] is called once with the final size and must
+ * return a canvas over a fresh image of that size. [dateText] is the "Date:" header
+ * value (formatted by the caller, since common code has no date formatting).
+ */
+fun renderDopeChart(
+    newCanvas: (width: Int, height: Int) -> ChartCanvas,
+    dateText: String,
+    result: Ballistics.MpbrResult,
+    ammoLabel: String,
+    altFt: Double,
+    tempF: Double,
+    rhPct: Double,
+    windMph: Double,
+    vitalZoneIn: Double,
+    showEnergy: Boolean,
+    showDrift: Boolean,
+    reticle: Ballistics.ReticlePreset? = null,
+    cardTitle: String = "MPBR DOPE CARD",
+    metricMode: Boolean = false,
+    notes: String = "",
+    magFactor: Double = 1.0,
+    headwindMph: Double = 0.0
+) {
+    val s   = 3
+    val w   = 400 * s
+    val pad = 14 * s
+    val tsz = 18f * s
+    val bsz = 12f * s
+    val lnH = (bsz + 12).toInt()
+    val rwH = (bsz + 16).toInt()
+
+    // Wind description: crosswind and headwind/tailwind are independent inputs,
+    // so name each component present; "calm" only when both are zero.
+    fun windLabel(fmt: (Double) -> String): String {
+        val parts = buildList {
+            if (windMph != 0.0) add("${fmt(windMph)} cross")  // sign preserved: + is L→R
+            if (headwindMph > 0.0) add("${fmt(headwindMph)} head")
+            if (headwindMph < 0.0) add("${fmt(-headwindMph)} tail")
+        }
+        return if (parts.isEmpty()) "calm" else parts.joinToString(", ")
+    }
+    val info = if (metricMode) {
+        val windStr = windLabel { "%.0f km/h".fmt(it * Units.MPH_TO_KMH) }
+        listOf(
+            ammoLabel,
+            "Near Zero: %.0f m  |  Far Zero: %.0f m  |  MPBR: %.0f m"
+                .fmt(result.nearZeroYards * Units.YD_TO_M, result.farZeroYards * Units.YD_TO_M, result.mpbrYards * Units.YD_TO_M),
+            "Max Ordinate: %.2f cm @ %.0f m  |  Bore Angle: %.2f MOA  |  Vital Zone: %.1f cm"
+                .fmt(result.maxOrdinateInches * Units.IN_TO_CM, result.maxOrdinateRangeYards * Units.YD_TO_M, result.boreAngleMoa, vitalZoneIn * Units.IN_TO_CM),
+            "Alt: %.0f m  |  Temp: %.1f°C  |  RH: %.0f%%  |  Wind: %s"
+                .fmt(altFt * Units.FT_TO_M, (tempF - 32.0) * 5.0 / 9.0, rhPct, windStr),
+            "Date: $dateText"
+        )
+    } else {
+        val windStr = windLabel { "%.0f mph".fmt(it) }
+        listOf(
+            ammoLabel,
+            "Near Zero: %.0f yd  |  Far Zero: %.0f yd  |  MPBR: %.0f yd"
+                .fmt(result.nearZeroYards, result.farZeroYards, result.mpbrYards),
+            "Max Ordinate: %.2f\" @ %.0f yd  |  Bore Angle: %.2f MOA  |  Vital Zone: %.1f\""
+                .fmt(result.maxOrdinateInches, result.maxOrdinateRangeYards, result.boreAngleMoa, vitalZoneIn),
+            "Alt: %.0f ft  |  Temp: %.0f°F  |  RH: %.0f%%  |  Wind: %s"
+                .fmt(altFt, tempF, rhPct, windStr),
+            "Date: $dateText"
+        )
+    }
+    val showMoa = reticle == null || reticle.unit == Ballistics.ReticleUnit.MOA
+    val showMil = reticle == null || reticle.unit == Ballistics.ReticleUnit.MIL
+    val cols = buildList {
+        add(if (metricMode) "Rng (m)" else "Rng (yd)")
+        add(if (metricMode) "Drop (cm)" else "Drop (in)")
+        if (showMoa) add("MOA")
+        if (showMil) add("MIL")
+        if (showDrift) {
+            if (showMoa) add("W.MOA")
+            if (showMil) add("W.MIL")
+        }
+        add(if (metricMode) "Vel (m/s)" else "Vel (fps)")
+        if (showEnergy) add(if (metricMode) "E (J)" else "E (ft·lb)")
+    }
+
+    val reticleH = if (reticle != null) 640 else 0
+    val headerH  = pad + tsz.toInt() + 14 + info.size * lnH + pad
+    val tableH   = pad + (bsz * 0.2f).toInt() + s * 2 + s + (bsz * 0.8f).toInt() + s * 2 + rwH * result.trajectoryTable.size + pad
+    val noteLines = if (notes.isBlank()) emptyList() else notes.lines()
+    val notesH   = if (noteLines.isEmpty()) 0 else s + pad + lnH + noteLines.size * lnH + pad
+    val h        = headerH + s + (if (reticle != null) reticleH + s else 0) + tableH + notesH
+
+    val cv  = newCanvas(w, h)
+    cv.drawColor(ChartColor.WHITE)
+
+    val pTitle  = ChartPaint().apply {
+        color = ChartColor.BLACK; textSize = tsz; bold = true
+    }
+    val pBody   = ChartPaint().apply {
+        color = ChartColor.BLACK; textSize = bsz
+    }
+    val pHdr    = ChartPaint().apply {
+        color = ChartColor.BLACK; textSize = bsz; bold = true
+    }
+    val pRule   = ChartPaint(antiAlias = false).apply { color = 0xFFCCCCCC.toInt() }
+    val pStripe = ChartPaint(antiAlias = false).apply { color = 0xFFF0F0F0.toInt() }
+
+    var y = pad.toFloat() + tsz
+    cv.drawText(cardTitle.ifBlank { "MPBR DOPE CARD" }, pad.toFloat(), y, pTitle)
+    y += 14f
+    for (line in info) { y += lnH; cv.drawText(line, pad.toFloat(), y, pBody) }
+    y += pad
+
+    cv.drawRect(0f, y, w.toFloat(), y + s, pRule)
+    y += s.toFloat()
+
+    if (reticle != null) {
+        drawReticleSection(cv, w, result, reticle, y, reticleH.toFloat(), bsz, s, magFactor = magFactor)
+        y += reticleH
+        cv.drawRect(0f, y, w.toFloat(), y + s, pRule)
+        y += s.toFloat()
+    }
+    y += pad
+
+    val colW = (w - 2 * pad).toFloat() / cols.size
+    cols.forEachIndexed { i, col -> cv.drawText(col, pad + i * colW, y, pHdr) }
+    y += bsz * 0.2f + s * 2   // descent + equal gap
+    cv.drawRect(0f, y, w.toFloat(), y + s, pRule)
+    y += s + bsz * 0.8f + s * 2  // skip divider + equal gap + ascent
+
+    result.trajectoryTable.forEachIndexed { idx, row ->
+        if (idx % 2 == 1) cv.drawRect(0f, y - bsz * 0.9f, w.toFloat(), y + bsz * 0.3f, pStripe)
+        val cells = buildList {
+            add(if (metricMode) "%.0f".fmt(row.rangeYards * Units.YD_TO_M)  else "${row.rangeYards}")
+            add(if (metricMode) "%.1f".fmt(row.dropInches  * Units.IN_TO_CM)   else "%.1f".fmt(row.dropInches))
+            if (showMoa) add("%.1f".fmt(row.holdoverMoa))
+            if (showMil) add("%.2f".fmt(row.holdoverMil))
+            if (showDrift) {
+                if (showMoa) add("%.1f".fmt(row.driftMoa))
+                if (showMil) add("%.2f".fmt(row.driftMil))
+            }
+            add(if (metricMode) "%.0f".fmt(row.velocityFps * Units.FT_TO_M) else "%.0f".fmt(row.velocityFps))
+            if (showEnergy) add(if (metricMode) "%.0f".fmt(row.energyFtLb * Units.FTLB_TO_J) else "%.0f".fmt(row.energyFtLb))
+        }
+        cells.forEachIndexed { i, cell -> cv.drawText(cell, pad + i * colW, y, pBody) }
+        y += rwH
+    }
+
+    if (noteLines.isNotEmpty()) {
+        cv.drawRect(0f, y, w.toFloat(), y + s, pRule)
+        y += s.toFloat() + pad
+        y += lnH
+        cv.drawText("Notes:", pad.toFloat(), y, pHdr)
+        y += lnH * 0.2f
+        for (line in noteLines) { y += lnH; cv.drawText(line, pad.toFloat(), y, pBody) }
+    }
+}

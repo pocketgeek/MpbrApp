@@ -20,6 +20,8 @@ android {
         targetSdk = 37
         versionCode = 117
         versionName = "2.17"
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -76,4 +78,8 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     // Ballistics.kt and its tests live in :shared (commonMain/commonTest).
+
+    // RenderDumpTest: renders reticles/DOPE charts to PNGs on a device for pixel diffs.
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
 }

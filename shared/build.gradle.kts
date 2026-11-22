@@ -33,5 +33,10 @@ kotlin {
         commonTest.dependencies {
             implementation(kotlin("test"))
         }
+        iosMain.dependencies {
+            // Skia binding behind SkiaChartCanvas. Keep in step with the skiko version
+            // Compose Multiplatform pulls in (CMP 1.12.2 → skiko 0.150.2) once the UI moves here.
+            implementation("org.jetbrains.skiko:skiko:0.150.2")
+        }
     }
 }

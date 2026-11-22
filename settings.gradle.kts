@@ -21,3 +21,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "MpbrApp"
 include(":app")
+include(":shared")

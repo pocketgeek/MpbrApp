@@ -59,14 +59,20 @@ MpbrApp/
 ├── gradle.properties
 ├── gradle/wrapper/              ← Gradle wrapper jar + properties
 ├── gradlew, gradlew.bat         ← wrapper launchers
+├── shared/                      ← Kotlin Multiplatform module (Android + iOS)
+│   ├── build.gradle.kts
+│   └── src/
+│       ├── commonMain/kotlin/com/example/mpbr/
+│       │   └── Ballistics.kt    ← G1/G7 drag, atmosphere, MPBR solver
+│       └── commonTest/kotlin/com/example/mpbr/
+│           └── BallisticsTest.kt
 └── app/
-    ├── build.gradle.kts         ← app module (Compose, Kotlin, Material 3)
+    ├── build.gradle.kts         ← Android app module (Compose, Material 3)
     ├── proguard-rules.pro
     └── src/main/
         ├── AndroidManifest.xml
         ├── java/com/example/mpbr/
-        │   ├── MainActivity.kt  ← Compose UI
-        │   └── Ballistics.kt    ← G1/G7 drag, atmosphere, MPBR solver
+        │   └── MainActivity.kt  ← Compose UI
         └── res/                 ← icons, theme, strings, backup rules
 ```
 

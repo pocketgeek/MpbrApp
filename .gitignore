@@ -10,6 +10,7 @@
 .cxx
 local.properties
 /app/build
+/shared/build
 /app/release
 .claude/
 # Google Play service account keys — never commit these

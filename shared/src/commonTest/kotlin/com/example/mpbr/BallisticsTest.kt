@@ -1,14 +1,12 @@
 package com.example.mpbr
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertFailsWith
 
 /**
- * JVM unit tests for the pure-Kotlin ballistics core. No Android dependencies.
- * Run with: ./gradlew :app:testDebugUnitTest
+ * Multiplatform unit tests for the pure-Kotlin ballistics core (commonTest, so
+ * they run on every target). Run on Linux with: ./gradlew :shared:testAndroidHostTest
+ * On a Mac, also: ./gradlew :shared:iosSimulatorArm64Test
  *
  * The M80 reference numbers pin the app's documented default behaviour (see the
  * README "Default sanity check" section, which is kept in sync with these).
@@ -273,19 +271,25 @@ class BallisticsTest {
 
     // ---- Input validation ---------------------------------------------------
 
-    @Test(expected = IllegalArgumentException::class)
+    @Test
     fun rejectsMuzzleVelocityBelowFloor() {
-        Ballistics.calculateMpbr(399.0, 0.398, 2.6, 6.0)
+        assertFailsWith<IllegalArgumentException> {
+            Ballistics.calculateMpbr(399.0, 0.398, 2.6, 6.0)
+        }
     }
 
-    @Test(expected = IllegalArgumentException::class)
+    @Test
     fun rejectsNonPositiveBc() {
-        Ballistics.calculateMpbr(2750.0, 0.0, 2.6, 6.0)
+        assertFailsWith<IllegalArgumentException> {
+            Ballistics.calculateMpbr(2750.0, 0.0, 2.6, 6.0)
+        }
     }
 
-    @Test(expected = IllegalArgumentException::class)
+    @Test
     fun rejectsNonPositiveVitalZone() {
-        Ballistics.calculateMpbr(2750.0, 0.398, 2.6, 0.0)
+        assertFailsWith<IllegalArgumentException> {
+            Ballistics.calculateMpbr(2750.0, 0.398, 2.6, 0.0)
+        }
     }
 
     @Test

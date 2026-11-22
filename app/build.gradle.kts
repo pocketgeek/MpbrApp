@@ -57,6 +57,8 @@ android {
 }
 
 dependencies {
+    implementation(project(":shared"))
+
     val composeBom = platform("androidx.compose:compose-bom:2024.06.00")
     implementation(composeBom)
 
@@ -73,6 +75,5 @@ dependencies {
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 
-    // Ballistics.kt is pure Kotlin with no Android deps — plain JVM unit tests.
-    testImplementation("junit:junit:4.13.2")
+    // Ballistics.kt and its tests live in :shared (commonMain/commonTest).
 }

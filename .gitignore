@@ -21,3 +21,9 @@ plexcloud-*.json
 keystore.properties
 *.jks
 *.keystore
+
+# Xcode (iosApp)
+xcuserdata/
+*.xcuserstate
+/iosApp/build
+DerivedData/

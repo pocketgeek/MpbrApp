@@ -59,25 +59,15 @@ android {
 }
 
 dependencies {
+    // Ballistics engine, drawing and the Compose UI. Compose itself (runtime/ui/
+    // foundation/material3) arrives from here as api deps — Compose Multiplatform
+    // 1.12.2 resolves to the matching androidx.compose artifacts.
     implementation(project(":shared"))
-
-    val composeBom = platform("androidx.compose:compose-bom:2024.06.00")
-    implementation(composeBom)
 
     implementation("androidx.core:core-ktx:1.18.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
     implementation("androidx.activity:activity-compose:1.13.0")
-
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.print:print:1.1.0")
-
-    debugImplementation("androidx.compose.ui:ui-tooling")
-
-    // Ballistics.kt and its tests live in :shared (commonMain/commonTest).
 
     // RenderDumpTest: renders reticles/DOPE charts to PNGs on a device for pixel diffs.
     androidTestImplementation("androidx.test.ext:junit:1.3.0")

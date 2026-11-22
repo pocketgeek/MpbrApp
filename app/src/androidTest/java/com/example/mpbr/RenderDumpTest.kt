@@ -1,6 +1,7 @@
 package com.example.mpbr
 
 import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Test
@@ -39,6 +40,23 @@ class RenderDumpTest {
         val safe = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
         File(outDir, "$safe.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
+
+    // Same entry points the shared UI uses (renderImage → AndroidChartCanvas), with the
+    // pre-port wrapper signatures so the cases below read as they always have.
+    private fun buildReticleBitmap(
+        result: Ballistics.MpbrResult, reticle: Ballistics.ReticlePreset,
+        targetOnlyRow: Ballistics.TrajectoryRow? = null, magFactor: Double = 1.0
+    ): Bitmap = renderImage { renderReticle(it, result, reticle, targetOnlyRow, magFactor) }.asAndroidBitmap()
+
+    private fun buildDopeChartBitmap(
+        result: Ballistics.MpbrResult, ammoLabel: String, altFt: Double, tempF: Double, rhPct: Double,
+        windMph: Double, vitalZoneIn: Double, showEnergy: Boolean, showDrift: Boolean,
+        reticle: Ballistics.ReticlePreset? = null, cardTitle: String = "MPBR DOPE CARD",
+        metricMode: Boolean = false, notes: String = "", magFactor: Double = 1.0, headwindMph: Double = 0.0
+    ): Bitmap = renderImage {
+        renderDopeChart(it, nowLocal().isoDate(), result, ammoLabel, altFt, tempF, rhPct, windMph, vitalZoneIn,
+            showEnergy, showDrift, reticle, cardTitle, metricMode, notes, magFactor, headwindMph)
+    }.asAndroidBitmap()
 
     @Test
     fun dumpAll() {

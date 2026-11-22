@@ -1,15 +1,21 @@
-// Shared Kotlin Multiplatform module: the ballistics engine (Ballistics.kt) and
-// its tests (commonTest), compiled for Android and iOS.
+// Shared Kotlin Multiplatform module: the ballistics engine, reticle/DOPE drawing and
+// the Compose UI, compiled for Android and iOS.
 //   Linux/any host:  ./gradlew :shared:testAndroidHostTest
 //   Mac only:        ./gradlew :shared:iosSimulatorArm64Test  (same suite on Kotlin/Native)
-// No jvm() target: the Android host test already runs commonTest on the JVM, and
-// KGP 2.2.10's jvm() target trips Gradle 9's "archives configuration" deprecation.
+// No jvm() target: the Android host test already runs commonTest on the JVM.
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
     id("com.android.kotlin.multiplatform.library")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// Compose Multiplatform 1.12.2 (its material3 line is versioned separately; 1.9.0 is
+// the current stable and maps to androidx material3 1.4.0 on Android). CMP 1.12.2's
+// iOS klibs and skiko 0.150.2 are built with Kotlin 2.3.20 — bump them together.
+val cmpVersion = "1.12.2"
+val cmpMaterial3Version = "1.9.0"
 
 kotlin {
     android {
@@ -30,6 +36,15 @@ kotlin {
     }
 
     sourceSets {
+        commonMain.dependencies {
+            // api: :app's MainActivity uses Compose directly (setContent, remember).
+            api("org.jetbrains.compose.runtime:runtime:$cmpVersion")
+            api("org.jetbrains.compose.foundation:foundation:$cmpVersion")
+            api("org.jetbrains.compose.ui:ui:$cmpVersion")
+            api("org.jetbrains.compose.material3:material3:$cmpMaterial3Version")
+            // Session JSON (tree API only — no serialization compiler plugin needed).
+            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
+        }
         commonTest.dependencies {
             implementation(kotlin("test"))
         }

@@ -73,6 +73,30 @@ Answer the questionnaire truthfully. The app has no violence, mature content, us
 - **Notes:** "No account or network access. To try it: keep the default M80 load, optionally pick a reticle (e.g. EOTech VUDU MR5), tap Calculate, then scroll to the results, reticle card and trajectory table. Save DOPE Chart asks for add-only Photos access."
 - **Contact:** your name, phone and email (shown only to Apple).
 
+### Notes for the 2.1 "Information Needed" reply (2.18 review, 2026-11-22)
+
+Apple asked for a screen recording on a physical device plus items 2–6 below in the
+Notes field. The recording goes in App Review Information → Attachment.
+
+```
+1. SCREEN RECORDING: attached. It was recorded on a physical Apple Silicon Mac (MacBook, macOS 27.2.1) running this build (2.18, build 118) from TestFlight in its iPad-app mode; we don't own an iPhone or iPad. It starts by launching the app from TestFlight and shows the whole flow: choosing a load and a reticle, entering wind, Calculate, the results, the reticle card and the trajectory table, then Save DOPE Chart (add-only Photos permission), Share, Print, and saving and loading a session. The app has no accounts, user-generated content or paid content.
+
+2. PURPOSE AND AUDIENCE: MPBR Calculator is an offline ballistics calculator for hunters and target shooters. The user picks a rifle, pistol or shotgun load, either one of 338 factory presets or their own velocity, ballistic coefficient and sight height, and enters local conditions. The app then computes the maximum point blank range: the zero that keeps the bullet inside the target's vital zone from the muzzle out to the longest possible distance. It also gives a trajectory table with drop, holdover and wind drift, and a printable range card ("DOPE card") that marks the holdovers on a drawing of the user's scope reticle. This replaces working out holdovers by hand or from printed tables. It helps shooters plan accurate, ethical shots and confirm them on the range.
+
+3. SETUP AND MAIN FEATURES: No login, account, purchase or sample files are needed. Launch the app; the M80 (7.62x51) load is preselected.
+ a) Optional: change the load with the Type, Caliber and Load pickers, or pick a reticle (for example "EOTech VUDU MR5 (MRAD, FFP)").
+ b) Optional: enter a crosswind (for example 10 mph).
+ c) Tap Calculate, then scroll down to the results, the reticle card and the trajectory table.
+ d) Save DOPE Chart saves the card to Photos (add-only access). Share and Print export it.
+ e) The disk and folder icons at the top save and load sessions.
+
+4. EXTERNAL SERVICES: None. The app makes no network connections and contains no third-party SDKs, analytics, advertising, authentication, payment or AI services. All calculations run on the device.
+
+5. REGIONAL DIFFERENCES: None. The app works the same in every region. Imperial or metric units are a setting inside the app.
+
+6. REGULATED INDUSTRY / THIRD-PARTY MATERIAL: The app does not sell, advertise or link to firearms, ammunition or accessories, and it has no store, links or purchases. Ammunition presets contain published factory specifications (velocity, ballistic coefficient, bullet weight). Manufacturer, cartridge and reticle names appear only to identify the product those numbers describe. Every reticle illustration is an original drawing made by the developer from published subtension measurements; the app contains no manufacturer artwork, logos or photos. The app is not affiliated with or endorsed by any manufacturer.
+```
+
 ## Pricing and Availability
 
 - Price: your choice (Free needs only the standard agreement; paid needs the Paid Apps agreement plus tax and banking).

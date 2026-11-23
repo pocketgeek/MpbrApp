@@ -8,7 +8,9 @@
 
 /* Begin PBXBuildFile section */
 		540667D034635C4800C9920F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D9A4746DF6E22120A5C50E49 /* Assets.xcassets */; };
+		6E5093C2C7A90F8B41AEB054 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 8F3F9651BC41EDB4A919DA2F /* PrivacyInfo.xcprivacy */; };
 		A23489B8F4F633F6C6031D68 /* iOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E8594A5B630B0A79F9CE1CC /* iOSApp.swift */; };
+		34E09FC9B5CEDB9A4E5094B1 /* AppStoreScreenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71E993BCF7FEDD56C5B0A72 /* AppStoreScreenshots.swift */; };
 		ACFC443FEC1B8E096C349EAB /* MPBRUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A5E6A1017B0F46EC7BAC2B7 /* MPBRUITests.swift */; };
 /* End PBXBuildFile section */
 
@@ -24,9 +26,11 @@
 
 /* Begin PBXFileReference section */
 		432D563247C3D1182CAC4AE4 /* iosAppUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = iosAppUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A71E993BCF7FEDD56C5B0A72 /* AppStoreScreenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStoreScreenshots.swift; sourceTree = "<group>"; };
 		5A5E6A1017B0F46EC7BAC2B7 /* MPBRUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MPBRUITests.swift; sourceTree = "<group>"; };
 		752580FBFF62D28E381C8DCB /* MPBR.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MPBR.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		8E8594A5B630B0A79F9CE1CC /* iOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOSApp.swift; sourceTree = "<group>"; };
+		8F3F9651BC41EDB4A919DA2F /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A228EC9082264813675FBBBD /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		D9A4746DF6E22120A5C50E49 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -61,6 +65,7 @@
 		49681017D67992B74893577D /* iosAppUITests */ = {
 			isa = PBXGroup;
 			children = (
+				A71E993BCF7FEDD56C5B0A72 /* AppStoreScreenshots.swift */,
 				5A5E6A1017B0F46EC7BAC2B7 /* MPBRUITests.swift */,
 			);
 			path = iosAppUITests;
@@ -72,6 +77,7 @@
 				8E8594A5B630B0A79F9CE1CC /* iOSApp.swift */,
 				D9A4746DF6E22120A5C50E49 /* Assets.xcassets */,
 				A228EC9082264813675FBBBD /* Info.plist */,
+				8F3F9651BC41EDB4A919DA2F /* PrivacyInfo.xcprivacy */,
 			);
 			path = iosApp;
 			sourceTree = "<group>";
@@ -166,6 +172,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				540667D034635C4800C9920F /* Assets.xcassets in Resources */,
+				6E5093C2C7A90F8B41AEB054 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -194,6 +201,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				34E09FC9B5CEDB9A4E5094B1 /* AppStoreScreenshots.swift in Sources */,
 				ACFC443FEC1B8E096C349EAB /* MPBRUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

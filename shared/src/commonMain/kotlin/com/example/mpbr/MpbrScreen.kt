@@ -3,6 +3,7 @@ package com.example.mpbr
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -52,7 +54,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -155,6 +159,7 @@ fun MpbrScreen(platform: MpbrPlatform) {
     // background dispatcher. Gates the Calculate button against double-launch.
     var calculating by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
 
     val sessionStore = remember(platform) { SessionStore(platform) }
     // Transient messages: native on Android (Toast), snackbar where the platform has none (iOS).
@@ -362,12 +367,21 @@ fun MpbrScreen(platform: MpbrPlatform) {
         if (hadResult && result == null) calculate()
     }
 
-    Box(Modifier.fillMaxSize()) {
+    // Tapping any blank area clears focus, which hides the keyboard. iOS's number pad
+    // has no Done/return key and Compose doesn't dismiss on outside taps by itself,
+    // so without this the keyboard could not be closed (and covered Calculate).
+    // Buttons, fields and menus consume their own taps, so they never reach this.
+    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } }) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                // Outside the scroll, so content stops below the status bar instead of
+                // scrolling underneath the clock and icons.
                 .statusBarsPadding()
+                // Shrink the scroll viewport above the on-screen keyboard so every
+                // field and Calculate stay reachable while typing.
+                .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(16.dp)
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp)

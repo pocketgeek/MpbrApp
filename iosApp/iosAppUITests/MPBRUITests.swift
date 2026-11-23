@@ -48,7 +48,15 @@ final class MPBRUITests: XCTestCase {
         e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
-    private func scrollToTop() { for _ in 0..<12 { app.swipeDown() } }
+    /// Scrolls back to the top: swipes until the title-row Save icon is fully on
+    /// screen, letting each fling settle (content now clips below the status bar, so
+    /// a list that's still coasting leaves the icon hidden).
+    private func scrollToTop() {
+        let save = element("Save session")
+        var n = 0
+        while !onScreen(save) && n < 15 { app.swipeDown(); sleep(1); n += 1 }
+        XCTAssertTrue(onScreen(save), "could not scroll back to the top")
+    }
 
     func testMainFlow() throws {
         // Compose exposes only on-screen nodes to accessibility, so wait on the title.

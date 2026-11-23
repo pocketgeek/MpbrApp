@@ -778,6 +778,13 @@ object Ballistics {
         // own 175gr HP Match). No barrel length or velocity table published to cross-check.
         AmmoPreset("338 ARC 175gr AAC OTM",       2050.0, 0.385, 175.0, 2.6, 6.0, caliber = "338 ARC"),
         AmmoPreset("338 ARC 300gr AAC HPBT (subsonic)", 1000.0, 0.716, 300.0, 2.6, 6.0, caliber = "338 ARC"),
+        // Federal Subsonic 338ARCSUB3, 325gr HP (a Fusion-derived bullet) — Federal's only
+        // 338 ARC load as of 2026-11 (the "200-grain Fusion" on Federal's 338 ARC category
+        // page has no listing; every 200gr Fusion SKU is 338 Federal). MV 1000 fps is
+        // Federal's stated design velocity per retailer listings; Federal publishes no BC,
+        // barrel length or velocity table. G1 .400 is an ESTIMATE (between Hornady's 307gr
+        // Sub-X .375 and the 325gr's sectional density .406) — replace when published.
+        AmmoPreset("338 ARC 325gr Federal HP (subsonic)", 1000.0, 0.400, 325.0, 2.6, 6.0, caliber = "338 ARC"),
         AmmoPreset("338 Win Mag 200gr AccuBond",  2960.0, 0.225, 200.0, 2.6, 6.0, DragModel.G7, caliber = "338 Win Mag"),
         AmmoPreset("338 Win Mag 225gr AccuBond",  2785.0, 0.249, 225.0, 2.6, 6.0, DragModel.G7, caliber = "338 Win Mag"),
         AmmoPreset("338 Win Mag 250gr Partition", 2650.0, 0.473, 250.0, 2.6, 6.0, caliber = "338 Win Mag"),

@@ -23,9 +23,11 @@ SCOPES       = ["https://www.googleapis.com/auth/androidpublisher"]
 
 # Update this before each release (max 500 characters)
 RELEASE_NOTES = """\
-New 338 ARC presets (v2.17)
+Keyboard and layout fixes (v2.18)
 
-- Added AAC (America's Ammunition Company) 338 ARC loads: 175gr OTM and 300gr HPBT (subsonic)\
+- Tap any blank area to hide the keyboard; the form now scrolls above it so every field and Calculate stay reachable
+- Content no longer scrolls underneath the status bar
+- Under the hood: the calculator, charts and screens are now shared with the new iOS version (no change to results or DOPE charts)\
 """
 
 def main():

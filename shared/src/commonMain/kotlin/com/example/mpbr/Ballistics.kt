@@ -34,7 +34,7 @@ object Ballistics {
     enum class AmmoCategory { RIFLE, RIMFIRE, PISTOL, SHOTGUN }
 
     enum class ReticleUnit  { MIL, MOA }
-    enum class ReticleStyle { HASH, DOT, CHRISTMAS_TREE, BDC, DRT, BRC, AR_BDC3, CIRCLE_BDC, DUPLEX, BALLISTIC_E3, BALLISTIC_3X, SIG_FL4, ACOG_CHEVRON, ACOG_DONUT, CHEVRON_BDC, LEAD_RINGS, SPIDER_SIGHT, HORSESHOE_BDC, RING_BDC, SIG_MRAD_MILLING, SIG_MOA_MILLING, EOTECH_MR5_TREE, VORTEX_EBR7C_MOA_TREE, VORTEX_EBR7C_MRAD_TREE, VORTEX_VMR4_MOA_TREE, VORTEX_VMR4_MRAD_TREE, VORTEX_EBR2C_MOA_TREE, VORTEX_EBR2C_MRAD_TREE, HOLOSUN_510C, HOLOSUN_507COMP, HOLOSUN_507K }
+    enum class ReticleStyle { HASH, DOT, CHRISTMAS_TREE, BDC, DRT, BRC, AR_BDC3, CIRCLE_BDC, DUPLEX, BALLISTIC_E3, BALLISTIC_3X, SIG_FL4, ACOG_CHEVRON, ACOG_DONUT, CHEVRON_BDC, LEAD_RINGS, SPIDER_SIGHT, HORSESHOE_BDC, RING_BDC, SIG_MRAD_MILLING, SIG_MOA_MILLING, EOTECH_MR5_TREE, VORTEX_EBR7C_MOA_TREE, VORTEX_EBR7C_MRAD_TREE, VORTEX_VMR4_MOA_TREE, VORTEX_VMR4_MRAD_TREE, VORTEX_EBR2C_MOA_TREE, VORTEX_EBR2C_MRAD_TREE, HOLOSUN_510C, HOLOSUN_507COMP, HOLOSUN_507K, EOTECH_HC1, EOTECH_MD6 }
 
     /**
      * Describes a scope reticle for DOPE chart illustration.
@@ -144,30 +144,64 @@ object Ballistics {
             sfpMagnification = 6.0
         ),
         // ── EOTech ───────────────────────────────────────────────────────────────
-        // EOTech VUDU 3-9×32 SFP HC1 — hunting crosshair. SFP, valid at 9× only.
-        // Windage ±2–±12 MOA; holdover 2–22 MOA at 2 MOA steps. EOTech's official
-        // HC1 reticle manual (VD1909 Rev B) tables hash spacing at 18 MOA·mag (i.e.
-        // 1.0 MOA at 18×, the 3.5-18x50 model) — normalized to this scope's 9× max
-        // mag that's 18/9 = 2.0 MOA, matching the spacing already used here.
-        // Source: EOTech Vudu_Reticle_Manual_HC1_RevB.pdf.
+        // The Vudu 3-9×32 SFP ships with three reticles (EOTech sell sheet EOTKC02,
+        // 10/2025: VDU3-9SFHC1/PKG1 = HC-1 MOA, VDU3-9SFMR5/PKG2 = MR-5 MRAD,
+        // VDU3-9SFMD6/PKG3 = MD-6 MOA). All SFP; the sheet's subtension table gives
+        // values at 3× and 9×, and the 9× column is the 1:1 calibration.
+        //
+        // EOTech VUDU 3-9×32 SFP HC1 — open-center hashmark crosshair, valid at 9×.
+        // Sell-sheet table at 9×: 1.2 MOA center dot, 0.4 MOA lines, 2 MOA hash spacing,
+        // short/long hashes 2.5/5 MOA long. Layout from the HC1 manual (VD1909 Rev B,
+        // drawn for the 3.5-18×50 at 18×: 1 MOA gap, first hash at 2, arms 6, bottom 11)
+        // scaled to the 3-9×'s 2 MOA spacing and cross-checked against the 3-9× sheet
+        // artwork: arms start 2 MOA from center (no hash at 2), short hashes every 2 MOA,
+        // arms end in long bars at 12 MOA (left/right/top) and 22 MOA (bottom), with a
+        // long bar at 12 MOA below center as well.
+        // majorSpacing = hash spacing, minorSpacing = dot radius, postStart = arm length.
         ReticlePreset(
             "EOTech VUDU HC1 (MOA, SFP)",
-            ReticleUnit.MOA, 0.0, 0.0, 22.0,
-            ReticleStyle.BDC,
-            holdoverMarks = listOf(2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0),
-            windageMarks  = listOf(2.0, 4.0, 6.0, 8.0, 10.0, 12.0),
-            postStart     = 0.0,
+            ReticleUnit.MOA, 2.0, 0.6, 24.0,
+            ReticleStyle.EOTECH_HC1,
+            holdoverMarks = listOf(4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0),
+            windageMarks  = listOf(4.0, 6.0, 8.0, 10.0, 12.0),
+            postStart     = 12.0,
             sfpMagnification = 9.0
         ),
-        // EOTech VUDU 4-12×36 FFP MR5 — MRAD dot-grid Christmas tree. FFP, all mags.
-        // Numbered stadia 2–8 MRAD (thick posts at ±8), short capped top stub to 3 MRAD,
-        // tree rows start at row 2 (not 1 — confirmed from EOTech's own reticle image,
-        // eotechinc.com/cdn/shop/files/EOTECH-Vudu-Reticle-MR5.svg).
+        // EOTech VUDU MD6 (MOA) — 3-9×32 SFP, valid at 9×. Thin full crosshair, no
+        // center dot. Sell-sheet table at 9×: 0.2 MOA lines, 1 MOA between small marks,
+        // 5 MOA between large marks, 2.5 MOA between small/large; short/long hashes 1/2
+        // MOA long. From the sheet artwork: H arms have short hashes at 2.5/7.5, long at
+        // 5/10/15, 1-MOA fine marks at 11-14, then a tapered thick post (0.75 MOA tall)
+        // from 15; the bottom arm repeats the pattern to 25, fine marks 26-29, long at
+        // 30, then the thick post. Top arm is a plain thin line.
+        // majorSpacing = long-hash spacing, minorSpacing = short-hash offset,
+        // postStart = H post start (the bottom post starts at 2 × postStart).
+        ReticlePreset(
+            "EOTech VUDU MD6 (MOA, SFP)",
+            ReticleUnit.MOA, 5.0, 2.5, 33.0,
+            ReticleStyle.EOTECH_MD6,
+            postStart = 15.0,
+            sfpMagnification = 9.0
+        ),
+        // EOTech VUDU MR5 (MRAD) — the same etched reticle ships on the 4-12×36 FFP
+        // (accurate at every magnification) and the 3-9×32 SFP (accurate at 9×), so
+        // there's one preset per optic. Geometry measured from EOTech's own vector
+        // artwork (eotechinc.com/cdn/shop/files/EOTECH-Vudu-Reticle-MR5.svg) and the
+        // 3-9×32 sheet: 0.2 MRAD dot, open center, 4-segment speed ring (r 1.9),
+        // numbered stadia 2–8 with tapered posts from 8, top stub 1–3 MRAD, dot tree
+        // to row 8 that caps at ±4 columns — see EOTECH_MR5_TREE in ChartDrawing.kt.
         ReticlePreset(
             "EOTech VUDU MR5 (MRAD, FFP)",
-            ReticleUnit.MIL, 1.0, 0.5, 9.0,
+            ReticleUnit.MIL, 1.0, 0.5, 10.0,
             ReticleStyle.EOTECH_MR5_TREE,
             postStart = 8.0
+        ),
+        ReticlePreset(
+            "EOTech VUDU 3-9×32 MR5 (MRAD, SFP)",
+            ReticleUnit.MIL, 1.0, 0.5, 10.0,
+            ReticleStyle.EOTECH_MR5_TREE,
+            postStart = 8.0,
+            sfpMagnification = 9.0
         ),
         // ── Firefield ────────────────────────────────────────────────────────────
         // Firefield RapidStrike 1-6×24 SFP — Circle Dot BDC reticle.

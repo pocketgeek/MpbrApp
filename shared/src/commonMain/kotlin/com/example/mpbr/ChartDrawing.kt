@@ -588,81 +588,204 @@ private fun drawReticleSection(
                     })
             }
 
+            Ballistics.ReticleStyle.EOTECH_HC1 -> {
+                // EOTech HC1 (Vudu 3-9x32 SFP, values at 9x): center dot, open center --
+                // every arm starts one hash spacing out -- short hashes every
+                // majorSpacing, arms ending in long bars (left/right/top at postStart,
+                // bottom at the last holdover mark) plus a long bar at postStart below.
+                // Sell sheet EOTKC02 at 9x: 0.4 MOA lines, 2.5/5 MOA short/long hashes.
+                val lineW   = (0.4f * ppu).coerceAtLeast(s.toFloat())
+                val pArm    = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = lineW }
+                val pFill   = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+                val gap     = reticle.majorSpacing.toFloat() * ppu
+                val arm     = reticle.postStart.toFloat() * ppu
+                val bottom  = (reticle.holdoverMarks.lastOrNull() ?: reticle.postStart).toFloat() * ppu
+                val shortH  = 1.25f * ppu
+                val longH   = 2.5f * ppu
+                cv.drawCircle(cx, cy, (reticle.minorSpacing.toFloat() * ppu).coerceAtLeast(s * 2f), pFill)
+                cv.drawLine(cx + gap, cy, cx + arm, cy, pArm)
+                cv.drawLine(cx - gap, cy, cx - arm, cy, pArm)
+                cv.drawLine(cx, cy - gap, cx, cy - arm, pArm)
+                cv.drawLine(cx, cy + gap, cx, cy + bottom, pArm)
+                // Windage arms + top arm share the same hash positions
+                for (wm in reticle.windageMarks) {
+                    val d = wm.toFloat() * ppu
+                    val h = if (wm >= reticle.postStart) longH else shortH
+                    cv.drawLine(cx + d, cy - h, cx + d, cy + h, pArm)
+                    cv.drawLine(cx - d, cy - h, cx - d, cy + h, pArm)
+                    cv.drawLine(cx - h, cy - d, cx + h, cy - d, pArm)
+                }
+                for (hm in reticle.holdoverMarks) {
+                    val d = hm.toFloat() * ppu
+                    val long = hm == reticle.postStart || hm == reticle.holdoverMarks.last()
+                    val h = if (long) longH else shortH
+                    cv.drawLine(cx - h, cy + d, cx + h, cy + d, pArm)
+                }
+            }
+
+            Ballistics.ReticleStyle.EOTECH_MD6 -> {
+                // EOTech MD6 (Vudu 3-9x32 SFP, values at 9x): thin full crosshair, no
+                // center dot. Each graduated arm: short hashes at odd multiples of
+                // minorSpacing, long hashes every majorSpacing, 1-unit fine marks over
+                // the last 4 units before a tapered thick post. H posts start at
+                // postStart, the bottom post at 2 x postStart; top arm is plain.
+                // Sell sheet EOTKC02 at 9x: 0.2 MOA line, 1/2 MOA short/long hash length,
+                // post 0.75 MOA thick (measured from the sheet artwork).
+                val lineW  = (0.2f * ppu).coerceAtLeast(s.toFloat())
+                val pLineM = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = lineW }
+                val pFill  = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+                val hPost  = reticle.postStart.toFloat()
+                val vPost  = 2f * hPost
+                val shortH = 0.5f * ppu
+                val longH  = 1.0f * ppu
+                val postHalf = 0.38f * ppu
+                val edge   = r.toFloat() + s * 4f
+
+                cv.drawLine(cx, cy - edge, cx, cy + vPost * ppu, pLineM)
+                cv.drawLine(cx - hPost * ppu, cy, cx + hPost * ppu, cy, pLineM)
+
+                // Hash marks along one arm out to `post` units; `mark(d, half)` draws one
+                fun gradArm(post: Float, mark: (Float, Float) -> Unit) {
+                    val major = reticle.majorSpacing.toFloat()
+                    val minor = reticle.minorSpacing.toFloat()
+                    var v = minor
+                    while (v < post - 4f - 0.01f) {
+                        val isLong = abs(v / major - mathRound(v / major)) < 0.01f
+                        mark(v * ppu, if (isLong) longH else shortH)
+                        v += minor
+                    }
+                    for (k in 1..4) mark((post - 5f + k) * ppu, shortH)
+                    mark(post * ppu, longH)
+                }
+                for (sign in listOf(1f, -1f)) {
+                    gradArm(hPost) { d, h -> cv.drawLine(cx + sign * d, cy - h, cx + sign * d, cy + h, pLineM) }
+                    cv.drawPath(ChartPath().apply {
+                        moveTo(cx + sign * hPost * ppu, cy - lineW / 2f)
+                        lineTo(cx + sign * (hPost + 1f) * ppu, cy - postHalf)
+                        lineTo(cx + sign * edge, cy - postHalf)
+                        lineTo(cx + sign * edge, cy + postHalf)
+                        lineTo(cx + sign * (hPost + 1f) * ppu, cy + postHalf)
+                        lineTo(cx + sign * hPost * ppu, cy + lineW / 2f)
+                        close()
+                    }, pFill)
+                }
+                gradArm(vPost) { d, h -> cv.drawLine(cx - h, cy + d, cx + h, cy + d, pLineM) }
+                cv.drawPath(ChartPath().apply {
+                    moveTo(cx - lineW / 2f, cy + vPost * ppu)
+                    lineTo(cx - postHalf, cy + (vPost + 1f) * ppu)
+                    lineTo(cx - postHalf, cy + edge)
+                    lineTo(cx + postHalf, cy + edge)
+                    lineTo(cx + postHalf, cy + (vPost + 1f) * ppu)
+                    lineTo(cx + lineW / 2f, cy + vPost * ppu)
+                    close()
+                }, pFill)
+            }
+
             Ballistics.ReticleStyle.EOTECH_MR5_TREE -> {
-                // Real EOTech MR5 diagram (eotechinc.com product SVG): tree rows start at
-                // row 2 (not 1 — different convention from the Vortex EBR-7C family), short
-                // capped top stub to 3 MRAD (not a full-height fine-tick stadia), no speed
-                // ring. Verified against the official reticle image, not a manual scan.
-                val stepsPerMaj = (reticle.majorSpacing / reticle.minorSpacing).roundToInt()
-                val minorPx     = (reticle.minorSpacing * ppu).toFloat()
-                val majorPx     = (reticle.majorSpacing * ppu).toFloat()
-                val postPx      = reticle.postStart.toFloat() * ppu
-                val treeStart   = 2 * reticle.majorSpacing.toInt()  // hardcoded: real tree starts at row 2
-                val treeDepth   = reticle.postStart.toInt()         // last labeled row = thick-post threshold
-                val topArmMrad  = 3f                                // hardcoded from the official diagram
+                // EOTech MR5 (MRAD), measured from EOTech's own vector artwork
+                // (eotechinc.com/cdn/shop/files/EOTECH-Vudu-Reticle-MR5.svg) and the
+                // Vudu 3-9x32 sell sheet (EOTKC02) reticle table. Same etched design on
+                // the 4-12x36 FFP and the 3-9x32 SFP (calibrated at 9x):
+                //  - 0.2 MRAD center dot, open center: every arm starts at 1 MRAD with a cap
+                //  - 4-segment speed ring, radius 1.9, gaps of +-19 deg at the cardinals
+                //  - H arms 1..8 MRAD: +-0.25 ticks every 1 (numbered 2..8), 0.15 half-MRAD
+                //    ticks hanging below the line; tapered thick posts from 8 to ~9.1
+                //    (0.5 half-height) with a thin cross tick at 10 MRAD
+                //  - top stub 1..3 MRAD, capped at 1 and 3 with a tick at 2 (labelled "3")
+                //  - below: no continuous line -- a T cap at 1, crosses at 2..7, a cap at 8,
+                //    dots at every half MRAD between
+                //  - dot tree: row 1 only +-2, row 2 +-1..2, rows 3-4 +-1..3, rows 5-8
+                //    +-1..4, 1 MRAD pitch; rows 2..8 numbered one column past the last dot
+                val majorPx = ppu   // 1 MRAD
+                val postPx  = reticle.postStart.toFloat() * ppu
+                val pThin = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s.toFloat() }
+                val pTick = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 1.5f }
+                val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+                val pNum  = ChartPaint().apply {
+                    color = ChartColor.BLACK; textSize = majorPx * 0.48f
+                    bold = true; textAlign = TextAlign.CENTER
+                }
+                val bigTick  = 0.25f * ppu
+                val halfTick = 0.15f * ppu
+                val capW     = 0.27f * ppu
 
-                val pThick = ChartPaint().apply {
-                    color = ChartColor.BLACK; strokeWidth = s * 6f
-                }
-                val pThin  = ChartPaint().apply {
-                    color = ChartColor.BLACK; strokeWidth = s.toFloat()
-                }
-                val pTick  = ChartPaint().apply {
-                    color = ChartColor.BLACK; strokeWidth = s * 1.5f
-                }
-                val pNum   = ChartPaint().apply {
-                    color     = ChartColor.BLACK
-                    textSize  = majorPx * 0.48f
-                    bold  = true
-                    textAlign = TextAlign.CENTER
-                }
+                // Center dot (0.2 MRAD)
+                cv.drawCircle(cx, cy, (0.1f * ppu).coerceAtLeast(s * 2f), pFill)
 
-                // Horizontal: thin inner + thick outer posts
-                cv.drawLine(cx - postPx, cy, cx + postPx, cy, pThin)
-                cv.drawLine(cx - r.toFloat(), cy, cx - postPx, cy, pThick)
-                cv.drawLine(cx + postPx,      cy, cx + r.toFloat(), cy, pThick)
+                // Speed ring: four arcs centered on the diagonals
+                val ringR = 1.9f * ppu
+                val pRing = ChartPaint().apply {
+                    color = ChartColor.BLACK; style = PaintStyle.STROKE
+                    strokeWidth = (0.2f * ppu).coerceAtLeast(s * 2f)
+                }
+                val oval = ChartRect(cx - ringR, cy - ringR, cx + ringR, cy + ringR)
+                for (q in 0..3) cv.drawArc(oval, 19f + 90f * q, 52f, false, pRing)
 
-                // Hash marks and numbers on horizontal stadia
-                val majTickH  = majorPx * 0.45f
-                val minTickH  = majorPx * 0.22f
-                val hMaxSteps = (reticle.postStart / reticle.minorSpacing).roundToInt()
-                for (hStep in 1..hMaxSteps) {
-                    val isMaj = hStep % stepsPerMaj == 0
-                    val hx    = hStep * minorPx
-                    val th    = if (isMaj) majTickH else minTickH
-                    cv.drawLine(cx + hx, cy - th, cx + hx, cy + th, pTick)
-                    cv.drawLine(cx - hx, cy - th, cx - hx, cy + th, pTick)
-                    if (isMaj) {
-                        val label = (hStep / stepsPerMaj * reticle.majorSpacing.toInt()).toString()
-                        cv.drawText(label, cx + hx, cy - th - majorPx * 0.08f, pNum)
-                        cv.drawText(label, cx - hx, cy - th - majorPx * 0.08f, pNum)
+                // Horizontal arms with tapered outer posts and the 10-MRAD cross tick
+                val taperEnd = postPx + 1.1f * ppu
+                val postHalf = 0.5f * ppu
+                for (sign in listOf(1f, -1f)) {
+                    cv.drawLine(cx + sign * ppu, cy, cx + sign * postPx, cy, pThin)
+                    cv.drawPath(ChartPath().apply {
+                        moveTo(cx + sign * postPx, cy - s * 0.5f)
+                        lineTo(cx + sign * taperEnd, cy - postHalf)
+                        lineTo(cx + sign * (r.toFloat() + s * 4f), cy - postHalf)
+                        lineTo(cx + sign * (r.toFloat() + s * 4f), cy + postHalf)
+                        lineTo(cx + sign * taperEnd, cy + postHalf)
+                        lineTo(cx + sign * postPx, cy + s * 0.5f)
+                        close()
+                    }, pFill)
+                    val x10 = cx + sign * 10f * ppu
+                    cv.drawLine(x10, cy - 0.6f * ppu, x10, cy + 0.6f * ppu, pThin)
+                    val hSteps = (reticle.postStart * 2).roundToInt()
+                    for (h in 2..hSteps) {
+                        val hx = cx + sign * h * 0.5f * ppu
+                        if (h % 2 == 0) {
+                            cv.drawLine(hx, cy - bigTick, hx, cy + bigTick, pTick)
+                            if (h >= 4) cv.drawText((h / 2).toString(), hx,
+                                cy - bigTick - majorPx * 0.08f, pNum)
+                        } else {
+                            cv.drawLine(hx, cy, hx, cy + halfTick, pThin)
+                        }
                     }
                 }
 
-                // Short capped top stub to 3 MRAD (no fine ticks, matches official diagram)
-                val topPx = topArmMrad * ppu
-                cv.drawLine(cx, cy - topPx, cx, cy, pThin)
-                cv.drawLine(cx - majTickH, cy - topPx, cx + majTickH, cy - topPx, pTick)
-                cv.drawText(topArmMrad.toInt().toString(), cx + majTickH + majorPx * 0.15f,
-                    cy - topPx + pNum.textSize * 0.35f, pNum)
+                // Top stub: 1..3 MRAD, caps at 1 and 3, tick at 2
+                cv.drawLine(cx, cy - ppu, cx, cy - 3f * ppu, pThin)
+                for (m in 1..3) cv.drawLine(cx - bigTick, cy - m * ppu, cx + bigTick, cy - m * ppu, pTick)
+                cv.drawText("3", cx + bigTick + majorPx * 0.22f, cy - 3f * ppu + pNum.textSize * 0.35f, pNum)
 
-                // Vertical connector from top-stub base to tree start
-                cv.drawLine(cx, cy, cx, cy + treeStart * ppu, pThin)
-
-                // Christmas tree: dot grid + half-MRAD ticks between dots
-                val dotRad    = (majorPx * 0.13f).coerceAtLeast(s * 3f)
-                val halfTickH = majorPx * 0.20f
-                val pDotFill  = ChartPaint().apply {
-                    color = ChartColor.BLACK; style = PaintStyle.FILL
+                // Below center: T cap at 1, crosses at 2..7, cap at 8, half-MRAD dots
+                val treeDepth = reticle.postStart.toInt()          // 8
+                val crossV    = 0.22f * ppu
+                val dotRad    = (0.06f * ppu).coerceAtLeast(s * 1.2f)
+                cv.drawLine(cx - capW, cy + ppu, cx + capW, cy + ppu, pTick)
+                cv.drawLine(cx, cy + ppu, cx, cy + ppu + crossV, pTick)
+                for (m in 2 until treeDepth) {
+                    val my = cy + m * ppu
+                    cv.drawLine(cx - capW, my, cx + capW, my, pTick)
+                    cv.drawLine(cx, my - crossV, cx, my + crossV, pTick)
                 }
-                for (row in treeStart..treeDepth) {
+                val by = cy + treeDepth * ppu
+                cv.drawLine(cx - capW, by, cx + capW, by, pTick)
+                cv.drawLine(cx, by - crossV, cx, by, pTick)
+                for (m in 1 until treeDepth) cv.drawCircle(cx, cy + (m + 0.5f) * ppu, dotRad, pFill)
+
+                // Dot tree
+                val treeDot = (0.06f * ppu).coerceAtLeast(s * 1.2f)
+                for (row in 1..treeDepth) {
                     val ry = cy + row * ppu
-                    for (col in -row..row) {
-                        cv.drawCircle(cx + col * ppu, ry, dotRad, pDotFill)
+                    val maxCol = when (row) { 1 -> 2; 2 -> 2; 3, 4 -> 3; else -> 4 }
+                    val minCol = if (row == 1) 2 else 1
+                    for (col in minCol..maxCol) {
+                        cv.drawCircle(cx + col * ppu, ry, treeDot, pFill)
+                        cv.drawCircle(cx - col * ppu, ry, treeDot, pFill)
                     }
-                    for (col in -row until row) {
-                        val hx = cx + (col + 0.5f) * ppu
-                        cv.drawLine(hx, ry - halfTickH, hx, ry + halfTickH, pTick)
+                    if (row >= 2) {
+                        val lx = (maxCol + 1) * ppu
+                        val ly = ry + pNum.textSize * 0.35f
+                        cv.drawText(row.toString(), cx + lx, ly, pNum)
+                        cv.drawText(row.toString(), cx - lx, ly, pNum)
                     }
                 }
             }

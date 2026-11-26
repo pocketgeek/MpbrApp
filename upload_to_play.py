@@ -23,11 +23,10 @@ SCOPES       = ["https://www.googleapis.com/auth/androidpublisher"]
 
 # Update this before each release (max 500 characters)
 RELEASE_NOTES = """\
-Keyboard and layout fixes (v2.18)
+EOTech Vudu reticles (v2.19)
 
-- Tap any blank area to hide the keyboard; the form now scrolls above it so every field and Calculate stay reachable
-- Content no longer scrolls underneath the status bar
-- Under the hood: the calculator, charts and screens are now shared with the new iOS version (no change to results or DOPE charts)\
+- New: EOTech Vudu MD6 (MOA) and the 3-9x32 SFP version of the MR5 (MRAD), so all three 3-9x32 reticles are covered
+- Redrawn from EOTech's own diagrams: MR5 now shows the open center, speed ring and correct dot tree; HC1 now has its center dot, open center and end bars, with hashes starting at 4 MOA
 """
 
 def main():

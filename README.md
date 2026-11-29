@@ -1,19 +1,23 @@
 # MPBR Calculator
 
-An Android app that computes Maximum Point Blank Range (MPBR), modeled after
+An Android and iOS app that computes Maximum Point Blank Range (MPBR), modeled after
 shooterscalculator.com's MPBR tool. Uses a point-mass exterior ballistics
 simulator with G1 or G7 drag, and supports altitude / temperature / humidity
 atmospheric corrections, full-value crosswind drift, and headwind/tailwind drag effects.
 
-Includes 338 factory ammo presets organized into color-coded categories
-(rifle, rimfire, pistol, shotgun) with a configurable trajectory table (50 yd
-steps, default 50–500 yd, max 2,000 yd). DOPE charts can be saved as a JPEG
-to your gallery, optionally with a scope reticle illustration showing
+Includes 339 factory ammo presets organized into color-coded categories
+(rifle, rimfire, pistol, shotgun) and 36 scope reticles, with a configurable
+trajectory table (default 0–500 yd in 50 yd steps, max 2,000 yd). DOPE charts
+can be saved to your photos, shared, or printed, optionally with a scope
+reticle illustration showing
 color-coded holdover callouts — positioned at the bullet's actual 2D location
 on the reticle (elevation + crosswind drift) for every range that fits within
 the reticle's extent.
 
 ## Screenshots
+
+Android screenshots below; the iOS App Store screenshots are in
+`iosApp/AppStore/screenshots/`.
 
 <table>
 <tr>
@@ -35,7 +39,7 @@ the reticle's extent.
 
 ## Opening in Android Studio
 
-1. Unzip the project somewhere on your machine.
+1. Clone the repository (or unzip a copy) somewhere on your machine.
 2. In Android Studio: **File → Open** → pick the `MpbrApp` folder (the one
    containing `settings.gradle.kts`).
 3. Android Studio will sync Gradle and download dependencies. First sync
@@ -48,9 +52,33 @@ SDK 37, supports devices from Android 7 (API 24) up.
 
 Build toolchain: Kotlin 2.3.21 · AGP 9.3.2 · Gradle 9.5.0. The Kotlin
 Compose compiler plugin (`org.jetbrains.kotlin.plugin.compose`) is now
-separate from the Kotlin plugin — required since Kotlin 2.x.
+separate from the Kotlin plugin — required since Kotlin 2.x. Compose
+Multiplatform 1.12.2.
+
+## Building the iOS app
+
+Needs a Mac with Xcode. Open `iosApp/iosApp.xcodeproj` and run the `iosApp`
+scheme on a simulator. The Xcode build calls Gradle to compile the `shared`
+Kotlin framework, so the first build takes a few minutes. Requires iOS 18.5
+or later. iOS targets only compile on macOS; on Linux and Windows they're
+skipped.
+
+## Tests
+
+```bash
+./gradlew :shared:testAndroidHostTest       # any host
+./gradlew :shared:iosSimulatorArm64Test     # macOS only, same suite on Kotlin/Native
+```
+
+The tests cover the drag tables against published factory velocity tables,
+the atmosphere model, unit conversions, input validation, session JSON, and
+that every ammo preset produces a valid result.
 
 ## What's where
+
+The app is Kotlin Multiplatform + Compose Multiplatform: the solver, the whole
+UI and the chart/reticle drawing live in `shared/` and run on both Android and
+iOS. `app/` and `iosApp/` are thin platform shells.
 
 ```
 MpbrApp/
@@ -63,21 +91,41 @@ MpbrApp/
 │   ├── build.gradle.kts
 │   └── src/
 │       ├── commonMain/kotlin/com/example/mpbr/
-│       │   └── Ballistics.kt    ← G1/G7 drag, atmosphere, MPBR solver
-│       └── commonTest/kotlin/com/example/mpbr/
-│           └── BallisticsTest.kt
-└── app/
-    ├── build.gradle.kts         ← Android app module (Compose, Material 3)
-    ├── proguard-rules.pro
-    └── src/main/
-        ├── AndroidManifest.xml
-        ├── java/com/example/mpbr/
-        │   └── MainActivity.kt  ← Compose UI
-        └── res/                 ← icons, theme, strings, backup rules
+│       │   ├── Ballistics.kt    ← G1/G7 drag, atmosphere, MPBR solver, ammo + reticle presets
+│       │   ├── MpbrScreen.kt    ← the whole Compose UI
+│       │   ├── ChartDrawing.kt  ← reticle illustration + DOPE chart drawing
+│       │   ├── ChartCanvas.kt   ← small canvas API the drawing code targets
+│       │   ├── MpbrPlatform.kt  ← platform interface (storage, save/share/print, sound)
+│       │   ├── Sessions.kt      ← session save/load (JSON)
+│       │   ├── Fmt.kt           ← locale-independent number formatting
+│       │   ├── Gunshot.kt, MpbrIcons.kt
+│       ├── androidMain/         ← Android canvas + platform bits
+│       ├── iosMain/             ← Skia canvas + iOS platform (Photos, share, print)
+│       ├── commonTest/          ← BallisticsTest, SessionsJsonTest
+│       ├── androidHostTest/     ← FmtMatchesJavaTest
+│       └── iosTest/             ← IosRenderDumpTest
+├── app/                         ← Android app shell
+│   ├── build.gradle.kts
+│   ├── proguard-rules.pro
+│   └── src/
+│       ├── main/
+│       │   ├── AndroidManifest.xml
+│       │   ├── java/com/example/mpbr/
+│       │   │   └── MainActivity.kt  ← hosts MpbrScreen; Android storage/save/share/print
+│       │   └── res/             ← icons, theme, strings, backup rules, FileProvider paths
+│       └── androidTest/         ← RenderDumpTest (drawing regression PNGs)
+├── iosApp/                      ← iOS app (Xcode project, no Gradle module)
+│   ├── iosApp.xcodeproj
+│   ├── iosApp/                  ← iOSApp.swift, Info.plist, icon, privacy manifest
+│   ├── iosAppUITests/           ← UI flow test + App Store screenshot capture
+│   ├── AppStore/                ← listing copy and screenshots
+│   └── upload-testflight.sh
+├── upload_to_play.py            ← Play Console closed-testing upload
+└── PRIVACY.md                   ← privacy policy
 ```
 
-The interesting code lives in those two `.kt` files; everything else is
-boilerplate Android needs to actually launch the app.
+The interesting code lives in `Ballistics.kt`, `MpbrScreen.kt` and
+`ChartDrawing.kt`; everything else is platform plumbing.
 
 ## Default sanity check
 
@@ -95,7 +143,7 @@ changes behaviour, that test fails and this section must be updated with it.
 
 ## Inputs
 
-**Ammo preset** — 338 factory loads picked via a three-step Type → Caliber →
+**Ammo preset** — 339 factory loads picked via a three-step Type → Caliber →
 Load cascade instead of one long scrolling list: pick a category (Rifle
 green, Rimfire blue, Pistol amber, Shotgun purple, or Custom), then a caliber
 within that category, then the specific load. Selecting a load populates all
@@ -235,7 +283,7 @@ a name. The name pre-fills as `"<Preset> — MM/dd"` and can be edited. Saving
 with an existing name overwrites it. Tap the 📂 (Load) icon to open the
 sessions list — tap a name to restore all inputs and auto-calculate, tap ✕
 to delete a session. Sessions persist across app restarts (stored in
-SharedPreferences).
+SharedPreferences on Android, UserDefaults on iOS).
 
 ## Algorithm
 
@@ -255,7 +303,10 @@ density and speed of sound scale from ICAO sea-level standards using the
 ICAO troposphere pressure model, temperature, and humidity (Magnus saturation
 + standard `1 − 0.378·Pᵥ/P` correction). Crosswind enters as a lateral
 air-relative velocity component so it naturally affects drag magnitude and
-produces lateral drift. No spin drift, no Coriolis.
+produces lateral drift. Headwind/tailwind enters the same way along the line
+of fire, so it changes drag (and therefore drop) without adding drift; it's
+also included in the bore-angle search. Reported velocity and energy are
+ground speed, not airspeed. No spin drift, no Coriolis.
 
 ## Results layout
 
@@ -275,12 +326,13 @@ After calculating, the results screen shows (in order):
 
 After calculating, tap **Save DOPE Chart**, **Share DOPE Chart**, or
 **Print DOPE Chart** (appear below the trajectory table). **Save** renders a
-1200 px JPEG and writes it to **Pictures/MPBR DOPE Charts/** in your gallery
-(on Android 8 or earlier the app will ask for storage permission the first
-time). **Share** opens the system share sheet with the same JPEG so you can
-text or email it directly (served from the app cache via FileProvider —
-nothing is written to your gallery). **Print** sends the image to the system
-print dialog (AirPrint, PDF, etc.). All three render:
+1200 px JPEG and saves it to your photos: on Android, **Pictures/MPBR DOPE
+Charts/** in the gallery (Android 8 or earlier asks for storage permission
+the first time); on iOS, the Photos library (iOS asks for permission to add
+photos the first time). **Share** opens the system share sheet with the same
+JPEG so you can text or email it directly, without saving it to your photos.
+**Print** sends the image to the system print dialog (AirPrint, PDF, etc.).
+All three render:
 
 - Load name, near/far zero, MPBR, max ordinate, bore angle
 - Altitude, temperature, humidity, wind conditions
@@ -290,8 +342,9 @@ print dialog (AirPrint, PDF, etc.). All three render:
   (elevation + crosswind drift), a dashed leader line, and a bold
   "250 yd (2.3 MOA)" label. Labels that would overlap are skipped; points
   outside the reticle's extent are omitted. FFP reticles work at any
-  magnification; SFP values are valid at maximum magnification only.
-- Full trajectory table at 50 yd steps over the configured range (same columns
+  magnification; for SFP reticles the dots are placed for the Current
+  Magnification you entered, and the title shows that magnification.
+- Full trajectory table at the configured start/step/end (same columns
   as on-screen — drift columns appear only when wind ≠ 0, energy only when bullet
   weight is set; the redundant MOA or MIL column is dropped when a reticle is
   selected)
@@ -309,8 +362,9 @@ Tap the **Ammunition** section label five times quickly to play a synthesized gu
 
 ## Code quality
 
-All Android Studio warnings resolved as of v1.27:
-- KTX functions used throughout (`createBitmap`, `withClip`)
+Zero Android Studio warnings (since v1.75):
+- Shared code is pure Kotlin: no `java.*`, `android.*`, `String.format` or
+  `Locale`; numbers are formatted with the locale-independent `fmt()`
 - Kotlin stdlib used for math (`roundToInt`, `abs`, `floor`)
 - No unused parameters, no shadowed lambdas, all locals lowercase
 - `MPBR`, `reticle`, `holdunder`, `Traj`, and date-format tokens added to

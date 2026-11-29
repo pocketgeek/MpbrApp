@@ -623,6 +623,58 @@ private fun drawReticleSection(
                 }
             }
 
+            Ballistics.ReticleStyle.VORTEX_DEADHOLD_2A -> {
+                // Vortex Illuminated Dead-Hold 2A BDC MOA (Crossfire HD 1-4x24, values at 4x):
+                // center dot, open center (arms start majorSpacing out), windage hashes at
+                // windageMarks, BDC hashes at holdoverMarks (all but the last), tapered thick
+                // posts from postStart (left/right/top) and the last holdover mark (bottom).
+                // Subtension sheet: 0.5 MOA lines, 1.5 MOA posts, 1.9 MOA windage hashes.
+                val lineW    = (0.5f * ppu).coerceAtLeast(s.toFloat())
+                val pArm     = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = lineW }
+                val pFill    = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+                val gap      = reticle.majorSpacing.toFloat() * ppu
+                val hPost    = reticle.postStart.toFloat() * ppu
+                val bPost    = (reticle.holdoverMarks.lastOrNull() ?: reticle.postStart).toFloat() * ppu
+                val postHalf = 0.75f * ppu
+                val taper    = 0.6f * ppu
+                val edge     = r.toFloat() + s * 4f
+                val windH    = 0.95f * ppu
+                val bdcHW    = 1.0f * ppu
+
+                cv.drawCircle(cx, cy, (reticle.minorSpacing.toFloat() * ppu).coerceAtLeast(s * 2f), pFill)
+                cv.drawLine(cx + gap, cy, cx + hPost, cy, pArm)
+                cv.drawLine(cx - gap, cy, cx - hPost, cy, pArm)
+                cv.drawLine(cx, cy - gap, cx, cy - hPost, pArm)
+                cv.drawLine(cx, cy + gap, cx, cy + bPost, pArm)
+                for (wm in reticle.windageMarks) {
+                    val d = wm.toFloat() * ppu
+                    cv.drawLine(cx + d, cy - windH, cx + d, cy + windH, pArm)
+                    cv.drawLine(cx - d, cy - windH, cx - d, cy + windH, pArm)
+                }
+                for (hm in reticle.holdoverMarks.dropLast(1)) {
+                    val d = hm.toFloat() * ppu
+                    cv.drawLine(cx - bdcHW, cy + d, cx + bdcHW, cy + d, pArm)
+                }
+                // Thick post along unit direction (ux, uy) from `start` px to the scope edge,
+                // tapering from line width to full post width over `taper`.
+                fun post(ux: Float, uy: Float, start: Float) {
+                    val px = -uy; val py = ux
+                    cv.drawPath(ChartPath().apply {
+                        moveTo(cx + ux * start - px * lineW / 2f, cy + uy * start - py * lineW / 2f)
+                        lineTo(cx + ux * (start + taper) - px * postHalf, cy + uy * (start + taper) - py * postHalf)
+                        lineTo(cx + ux * edge - px * postHalf, cy + uy * edge - py * postHalf)
+                        lineTo(cx + ux * edge + px * postHalf, cy + uy * edge + py * postHalf)
+                        lineTo(cx + ux * (start + taper) + px * postHalf, cy + uy * (start + taper) + py * postHalf)
+                        lineTo(cx + ux * start + px * lineW / 2f, cy + uy * start + py * lineW / 2f)
+                        close()
+                    }, pFill)
+                }
+                post( 1f, 0f, hPost)
+                post(-1f, 0f, hPost)
+                post( 0f, -1f, hPost)
+                post( 0f, 1f, bPost)
+            }
+
             Ballistics.ReticleStyle.EOTECH_MD6 -> {
                 // EOTech MD6 (Vudu 3-9x32 SFP, values at 9x): thin full crosshair, no
                 // center dot. Each graduated arm: short hashes at odd multiples of

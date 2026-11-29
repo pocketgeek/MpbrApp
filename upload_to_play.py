@@ -23,10 +23,9 @@ SCOPES       = ["https://www.googleapis.com/auth/androidpublisher"]
 
 # Update this before each release (max 500 characters)
 RELEASE_NOTES = """\
-EOTech Vudu reticles (v2.19)
+Vortex Dead-Hold 2A reticle (v2.20)
 
-- New: EOTech Vudu MD6 (MOA) and the 3-9x32 SFP version of the MR5 (MRAD), so all three 3-9x32 reticles are covered
-- Redrawn from EOTech's own diagrams: MR5 now shows the open center, speed ring and correct dot tree; HC1 now has its center dot, open center and end bars, with hashes starting at 4 MOA
+- New: Vortex Illuminated Dead-Hold 2A BDC (MOA) for the Crossfire HD 1-4x24, SFP calibrated at 4x: 2 MOA center dot, open center, BDC hashes at 4.6 / 7.9 MOA, windage hashes at 4 / 8 MOA, from Vortex's own subtension sheet
 """
 
 def main():

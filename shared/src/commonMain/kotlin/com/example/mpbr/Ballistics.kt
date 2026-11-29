@@ -34,7 +34,7 @@ object Ballistics {
     enum class AmmoCategory { RIFLE, RIMFIRE, PISTOL, SHOTGUN }
 
     enum class ReticleUnit  { MIL, MOA }
-    enum class ReticleStyle { HASH, DOT, CHRISTMAS_TREE, BDC, DRT, BRC, AR_BDC3, CIRCLE_BDC, DUPLEX, BALLISTIC_E3, BALLISTIC_3X, SIG_FL4, ACOG_CHEVRON, ACOG_DONUT, CHEVRON_BDC, LEAD_RINGS, SPIDER_SIGHT, HORSESHOE_BDC, RING_BDC, SIG_MRAD_MILLING, SIG_MOA_MILLING, EOTECH_MR5_TREE, VORTEX_EBR7C_MOA_TREE, VORTEX_EBR7C_MRAD_TREE, VORTEX_VMR4_MOA_TREE, VORTEX_VMR4_MRAD_TREE, VORTEX_EBR2C_MOA_TREE, VORTEX_EBR2C_MRAD_TREE, HOLOSUN_510C, HOLOSUN_507COMP, HOLOSUN_507K, EOTECH_HC1, EOTECH_MD6 }
+    enum class ReticleStyle { HASH, DOT, CHRISTMAS_TREE, BDC, DRT, BRC, AR_BDC3, CIRCLE_BDC, DUPLEX, BALLISTIC_E3, BALLISTIC_3X, SIG_FL4, ACOG_CHEVRON, ACOG_DONUT, CHEVRON_BDC, LEAD_RINGS, SPIDER_SIGHT, HORSESHOE_BDC, RING_BDC, SIG_MRAD_MILLING, SIG_MOA_MILLING, EOTECH_MR5_TREE, VORTEX_EBR7C_MOA_TREE, VORTEX_EBR7C_MRAD_TREE, VORTEX_VMR4_MOA_TREE, VORTEX_VMR4_MRAD_TREE, VORTEX_EBR2C_MOA_TREE, VORTEX_EBR2C_MRAD_TREE, HOLOSUN_510C, HOLOSUN_507COMP, HOLOSUN_507K, EOTECH_HC1, EOTECH_MD6, VORTEX_DEADHOLD_2A }
 
     /**
      * Describes a scope reticle for DOPE chart illustration.
@@ -440,6 +440,29 @@ object Ballistics {
             windageMarks  = listOf(2.0, 4.0, 6.0, 8.0),
             postStart     = 11.0,
             sfpMagnification = 12.0
+        ),
+        // Vortex Illuminated Dead-Hold 2A BDC (MOA) — Crossfire HD 1-4×24, SFP, valid at 4×.
+        // A different etching from the Dead-Hold BDC above (Vortex's manual M-00397 gives
+        // separate subtensions for the Crossfire HD 1-4×24 / 1.5-5.5×32 vs "all other
+        // riflescopes"): 2 MOA (Ø) illuminated center dot, open center — every thin arm
+        // starts 2 MOA out (the top of the bottom thin post is the first aiming point),
+        // BDC hashes at 4.6 / 7.9 MOA, bottom thick post from 11.4 MOA, left/right/top
+        // thick posts from 12 MOA; windage hashes at ±4 / ±8 MOA (positions measured from
+        // the sheet artwork against the printed 12 and 4 dimensions), 1.9 MOA tall.
+        // Lines 0.5 MOA, posts 1.5 MOA. BDC hash width (~2 MOA) measured, not printed.
+        // Source: subtension sheet VTX_CFR-1401i_ILLUM-DEAD-HOLD-2A-BDC_MOA_1-4x24_RS_I_RI_ST
+        // and reticle manual M-00397. The 1.5-5.5×32 shares the etching but is calibrated
+        // at 5.5×, so this preset is for the 1-4×24.
+        // majorSpacing = open-center gap, minorSpacing = dot radius, postStart = H/top
+        // post start; the last holdoverMarks entry is the bottom post's top edge.
+        ReticlePreset(
+            "Vortex Dead-Hold 2A BDC 1-4x24 (MOA, SFP)",
+            ReticleUnit.MOA, 2.0, 1.0, 16.0,
+            ReticleStyle.VORTEX_DEADHOLD_2A,
+            holdoverMarks = listOf(4.6, 7.9, 11.4),
+            windageMarks  = listOf(4.0, 8.0),
+            postStart     = 12.0,
+            sfpMagnification = 4.0
         ),
         // Vortex EBR-7C — Venom 5-25×56, Viper PST Gen II, Strike Eagle, Razor HD Gen II. FFP.
         // Re-verified against Vortex's official reticle manual (M-00247-0): numbered H/V

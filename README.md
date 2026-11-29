@@ -46,7 +46,7 @@ the reticle's extent.
 Tested with Android Studio Meerkat (2024.3) or later. Builds against Android
 SDK 37, supports devices from Android 7 (API 24) up.
 
-Build toolchain: Kotlin 2.2.10 · AGP 9.3.2 · Gradle 9.5.0. The Kotlin
+Build toolchain: Kotlin 2.3.21 · AGP 9.3.2 · Gradle 9.5.0. The Kotlin
 Compose compiler plugin (`org.jetbrains.kotlin.plugin.compose`) is now
 separate from the Kotlin plugin — required since Kotlin 2.x.
 

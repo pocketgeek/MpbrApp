@@ -23,9 +23,9 @@ SCOPES       = ["https://www.googleapis.com/auth/androidpublisher"]
 
 # Update this before each release (max 500 characters)
 RELEASE_NOTES = """\
-Vortex Dead-Hold 2A reticle (v2.20)
+Firefield RapidStrike reticles corrected (v2.21)
 
-- New: Vortex Illuminated Dead-Hold 2A BDC (MOA) for the Crossfire HD 1-4x24, SFP calibrated at 4x: 2 MOA center dot, open center, BDC hashes at 4.6 / 7.9 MOA, windage hashes at 4 / 8 MOA, from Vortex's own subtension sheet
+- Fixed: Firefield RapidStrike 1-6x24 Circle Dot and 1-10x24 CR1 are redrawn from Firefield's own manual diagrams: ring open at the bottom, 300 yd hold at the post tip, hashes at 6.6 / 10.1 / 14.7 MOA for 400 / 500 / 600 yd. The old drawings had the wrong ring and hash positions
 """
 
 def main():

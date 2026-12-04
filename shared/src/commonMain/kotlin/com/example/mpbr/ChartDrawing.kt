@@ -23,6 +23,14 @@ object Units {
     const val MPH_TO_KMH = 1.60934
 }
 
+// Firefield RapidStrike Circle Dot / CR1 — dimensions in MOA at the calibrated (maximum)
+// magnification, measured from the FF13070K manual's vector diagram (see the FIREFIELD_CIRCLE_DOT drawing branch).
+private const val FF_CIRCLE_DOT_GAP_HW   = 2.865   // half of the ring opening (18" at 300 yd)
+private const val FF_CIRCLE_DOT_LINE     = 0.76f   // ring, post and hash line thickness
+private const val FF_CIRCLE_DOT_POST_TIP = 2.88f   // top of the thin post = 300 yd hold
+private const val FF_CIRCLE_DOT_POST_END = 21.3f   // bottom of the thin post
+private const val FF_CIRCLE_DOT_THICK_HW = 1.2f    // half-width of the thick bottom post
+
 private data class ReticleCallout(val x: Float, val y: Float, val color: Int, val label: String)
 
 /**
@@ -53,25 +61,28 @@ private fun drawReticleSection(
         ChartPaint().apply {
             style = PaintStyle.STROKE; color = ChartColor.BLACK; strokeWidth = s * 3f
         })
-    // CIRCLE_BDC / RING_BDC: draw the full ring outside clip
-    if (reticle.style == Ballistics.ReticleStyle.CIRCLE_BDC ||
-        reticle.style == Ballistics.ReticleStyle.RING_BDC) {
+    // RING_BDC: draw the full ring outside clip
+    if (reticle.style == Ballistics.ReticleStyle.RING_BDC) {
         val circleR = reticle.majorSpacing.toFloat() * ppu
         cv.drawCircle(cx, cy, circleR, ChartPaint().apply {
             style = PaintStyle.STROKE; color = ChartColor.BLACK; strokeWidth = s * 2f
         })
     }
 
-    // HORSESHOE_BDC: arc with 60° gap at bottom (120°→60° clockwise = 300° sweep)
-    if (reticle.style == Ballistics.ReticleStyle.HORSESHOE_BDC) {
+    // FIREFIELD_CIRCLE_DOT: ring open at the bottom. The opening is one IPSC shoulder
+    // width (18") at 300 yd = 5.73 MOA across, so its half-angle follows from the radius.
+    if (reticle.style == Ballistics.ReticleStyle.FIREFIELD_CIRCLE_DOT) {
         val circleR = reticle.majorSpacing.toFloat() * ppu
+        val gapHalfDeg = (kotlin.math.asin((FF_CIRCLE_DOT_GAP_HW / reticle.majorSpacing).coerceIn(0.0, 1.0)) *
+            180.0 / kotlin.math.PI).toFloat()
         val oval = ChartRect(cx - circleR, cy - circleR, cx + circleR, cy + circleR)
-        cv.drawArc(oval, 120f, 300f, false, ChartPaint().apply {
-            style = PaintStyle.STROKE; color = ChartColor.BLACK; strokeWidth = s * 2f
+        cv.drawArc(oval, 90f + gapHalfDeg, 360f - 2f * gapHalfDeg, false, ChartPaint().apply {
+            style = PaintStyle.STROKE; color = ChartColor.BLACK
+            strokeWidth = (FF_CIRCLE_DOT_LINE * ppu).coerceAtLeast(s * 1.5f)
         })
     }
 
-    // BALLISTIC_3X: same broken-circle convention as HORSESHOE_BDC (60° gap at bottom)
+    // BALLISTIC_3X: broken circle, 300° arc with a 60° gap at the bottom
     if (reticle.style == Ballistics.ReticleStyle.BALLISTIC_3X) {
         val circleR = reticle.majorSpacing.toFloat() * ppu
         val oval = ChartRect(cx - circleR, cy - circleR, cx + circleR, cy + circleR)
@@ -358,77 +369,41 @@ private fun drawReticleSection(
                 cv.drawLine(cx, cy - gapPx, cx, cy + gapPx, pThin)
             }
 
-            Ballistics.ReticleStyle.CIRCLE_BDC -> {
-                // Circle drawn outside clip; inside: center dot, thin post, BDC ticks, thick bottom post
-                val dotR   = (reticle.minorSpacing.toFloat() * ppu).coerceAtLeast(s * 2f)
-                val circleR = reticle.majorSpacing.toFloat() * ppu
-                val tickHW = ppu * 1.8f
-                val pFill  = ChartPaint().apply { style = PaintStyle.FILL;   color = ChartColor.BLACK }
-                val pThin  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s.toFloat() }
-                val pThick = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 5f }
-                val pTick  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 2f }
-
-                // Center dot inside the circle
-                cv.drawCircle(cx, cy, dotR, pFill)
-
-                // Faint reference above center for trajectory callouts
-                cv.drawLine(cx, cy - r.toFloat(), cx, cy - circleR, ChartPaint().apply {
-                    color = ChartColor.LTGRAY; strokeWidth = s.toFloat()
-                })
-
-                // Thin BDC post from bottom of circle to last holdover mark
-                val lastHy = if (reticle.holdoverMarks.isNotEmpty())
-                    cy + reticle.holdoverMarks.last().toFloat() * ppu else cy + circleR
-                cv.drawLine(cx, cy + circleR, cx, lastHy, pThin)
-
-                // BDC tick marks (no labels)
-                for (h in reticle.holdoverMarks) {
-                    val hy = cy + h.toFloat() * ppu
-                    cv.drawLine(cx - tickHW, hy, cx + tickHW, hy, pTick)
-                }
-
-                // Thick bottom post from last BDC mark to scope edge
-                cv.drawLine(cx, lastHy + ppu * 0.5f, cx, cy + r.toFloat(), pThick)
-            }
-
-            Ballistics.ReticleStyle.HORSESHOE_BDC -> {
-                // Arc drawn outside clip; inside: center dot, thin post from arc gap, BDC ticks, thick post
-                val dotR    = (reticle.minorSpacing.toFloat() * ppu).coerceAtLeast(s * 2f)
-                val circleR = reticle.majorSpacing.toFloat() * ppu
-                val tickHW  = ppu * 1.8f
-                val pFill   = ChartPaint().apply { style = PaintStyle.FILL;   color = ChartColor.BLACK }
-                val pThin   = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s.toFloat() }
-                val pThick  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 5f }
-                val pTick   = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 2f }
+            Ballistics.ReticleStyle.FIREFIELD_CIRCLE_DOT -> {
+                // Firefield RapidStrike 1-6x24 "Circle Dot" (FF13070K manual pp.11-12, vector
+                // diagram measured at 2400 dpi; scale fixed by the three hashes, which are
+                // IPSC 18" shoulder widths at 400/500/600 yd). The 1-10x24's "CR1" is the
+                // same artwork: its FF13075 manual diagram measures within 1% on every
+                // dimension once scaled by its own hashes, so both presets share this style. The open ring is drawn outside
+                // the clip. Inside: center dot; a thin post whose tip (the 300 yd hold) sits
+                // in the ring's opening; one hash per holdoverMarks entry with its own
+                // half-width from windageMarks; the post runs on past the last hash, then a
+                // gap, then the thick bottom post from postStart. No horizontal crosshair.
+                val dotR  = (reticle.minorSpacing.toFloat() * ppu).coerceAtLeast(s * 2f)
+                val lineW = (FF_CIRCLE_DOT_LINE * ppu).coerceAtLeast(s * 1.5f)
+                val pFill = ChartPaint().apply { style = PaintStyle.FILL; color = ChartColor.BLACK }
+                val pLine = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = lineW }
 
                 cv.drawCircle(cx, cy, dotR, pFill)
 
-                // Faint reference above arc for trajectory callouts
-                cv.drawLine(cx, cy - r.toFloat(), cx, cy - circleR, ChartPaint().apply {
-                    color = ChartColor.LTGRAY; strokeWidth = s.toFloat()
-                })
+                cv.drawLine(cx, cy + FF_CIRCLE_DOT_POST_TIP * ppu, cx, cy + FF_CIRCLE_DOT_POST_END * ppu, pLine)
 
-                // Thin post from arc gap bottom to last holdover mark
-                val lastHy = if (reticle.holdoverMarks.isNotEmpty())
-                    cy + reticle.holdoverMarks.last().toFloat() * ppu else cy + circleR
-                cv.drawLine(cx, cy + circleR, cx, lastHy, pThin)
-
-                // Each hash uses its own half-width from windageMarks if provided, else fixed fallback
                 reticle.holdoverMarks.forEachIndexed { i, h ->
-                    val hy  = cy + h.toFloat() * ppu
-                    val hw  = if (i < reticle.windageMarks.size)
-                        reticle.windageMarks[i].toFloat() * ppu else tickHW
-                    cv.drawLine(cx - hw, hy, cx + hw, hy, pTick)
+                    val hy = cy + h.toFloat() * ppu
+                    val hw = (reticle.windageMarks.getOrNull(i) ?: 1.5).toFloat() * ppu
+                    cv.drawLine(cx - hw, hy, cx + hw, hy, pLine)
                 }
 
-                cv.drawLine(cx, lastHy + ppu * 0.5f, cx, cy + r.toFloat(), pThick)
+                val thickHW = FF_CIRCLE_DOT_THICK_HW * ppu
+                cv.drawRect(cx - thickHW, cy + reticle.postStart.toFloat() * ppu,
+                    cx + thickHW, cy + r.toFloat(), pFill)
             }
 
             Ballistics.ReticleStyle.BALLISTIC_3X -> {
                 // Arc drawn outside clip; inside: center dot, thin post through the arc gap
                 // down to BDC crossbars, plus graduated windage arms. windageMarks[i] is the
                 // half-width of holdoverMarks[i]'s crossbar (parallel arrays, same convention
-                // as HORSESHOE_BDC) since Burris's own diagrams give a different half-width
+                // as FIREFIELD_CIRCLE_DOT) since Burris's own diagrams give a different half-width
                 // per row rather than one constant. postStart is the windage arm half-span;
                 // arm ticks are auto-graduated at 1-unit intervals out to that span.
                 val dotR    = (reticle.minorSpacing.toFloat() * ppu).coerceAtLeast(s * 2f)

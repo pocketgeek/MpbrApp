@@ -34,7 +34,7 @@ object Ballistics {
     enum class AmmoCategory { RIFLE, RIMFIRE, PISTOL, SHOTGUN }
 
     enum class ReticleUnit  { MIL, MOA }
-    enum class ReticleStyle { HASH, DOT, CHRISTMAS_TREE, BDC, DRT, BRC, AR_BDC3, CIRCLE_BDC, DUPLEX, BALLISTIC_E3, BALLISTIC_3X, SIG_FL4, ACOG_CHEVRON, ACOG_DONUT, CHEVRON_BDC, LEAD_RINGS, SPIDER_SIGHT, HORSESHOE_BDC, RING_BDC, SIG_MRAD_MILLING, SIG_MOA_MILLING, EOTECH_MR5_TREE, VORTEX_EBR7C_MOA_TREE, VORTEX_EBR7C_MRAD_TREE, VORTEX_VMR4_MOA_TREE, VORTEX_VMR4_MRAD_TREE, VORTEX_EBR2C_MOA_TREE, VORTEX_EBR2C_MRAD_TREE, HOLOSUN_510C, HOLOSUN_507COMP, HOLOSUN_507K, EOTECH_HC1, EOTECH_MD6, VORTEX_DEADHOLD_2A }
+    enum class ReticleStyle { HASH, DOT, CHRISTMAS_TREE, BDC, DRT, BRC, AR_BDC3, FIREFIELD_CIRCLE_DOT, DUPLEX, BALLISTIC_E3, BALLISTIC_3X, SIG_FL4, ACOG_CHEVRON, ACOG_DONUT, CHEVRON_BDC, LEAD_RINGS, SPIDER_SIGHT, RING_BDC, SIG_MRAD_MILLING, SIG_MOA_MILLING, EOTECH_MR5_TREE, VORTEX_EBR7C_MOA_TREE, VORTEX_EBR7C_MRAD_TREE, VORTEX_VMR4_MOA_TREE, VORTEX_VMR4_MRAD_TREE, VORTEX_EBR2C_MOA_TREE, VORTEX_EBR2C_MRAD_TREE, HOLOSUN_510C, HOLOSUN_507COMP, HOLOSUN_507K, EOTECH_HC1, EOTECH_MD6, VORTEX_DEADHOLD_2A }
 
     /**
      * Describes a scope reticle for DOPE chart illustration.
@@ -94,7 +94,7 @@ object Ballistics {
             sfpMagnification = 12.0
         ),
         // Burris RT-3 3x Prism Sight — Ballistic 3X reticle (model AR-332, fixed 3×).
-        // Broken circle ("horseshoe" open at bottom, matching the HORSESHOE_BDC convention)
+        // Broken circle ("horseshoe" open at bottom: 300° arc, 60° gap)
         // with center dot, thin BDC post, and two crossbar hash marks for 400/500 yd.
         // Values read directly off Burris's own "Ballistic 3X Subtensions" diagram
         // (burrisoptics.com/reticles/ballistic-3x): dimension table gives A=1 MOA (post width),
@@ -204,35 +204,47 @@ object Ballistics {
             sfpMagnification = 9.0
         ),
         // ── Firefield ────────────────────────────────────────────────────────────
-        // Firefield RapidStrike 1-6×24 SFP — Circle Dot BDC reticle.
-        // SFP, calibrated for .223 55gr FMJ. Circle 9.95 MOA diameter + 1.34 MOA center dot.
-        // BDC tick marks below circle for 300/400/500/600 yd; thick bottom post.
-        // Design re-confirmed against the FF13075 (1-10x24) manual's "Circle Dot" page,
-        // which describes the same circle+dot+BDC-ladder layout at 1.34 MOA dot diameter
-        // (matches minorSpacing here exactly). Exact BDC depths still estimated from image
-        // proportions — the manual gives IPSC-width ranging methodology, not raw MOA values.
-        // majorSpacing = circle radius (4.975 MOA); minorSpacing = dot radius (0.67 MOA).
-        // Source: Firefield product page + reticle image; cross-checked against FF13075 manual.
+        // Firefield RapidStrike 1-6×24 SFP (FF13070K) — "Circle Dot" reticle, valid at 6×.
+        // Calibrated for 5.56/.223 55gr FMJ, 100-yd zero. A ring open at the bottom (not a
+        // full circle) around a center dot (0–200 yd); the thin post's tip sits in the
+        // opening and is the 300-yd hold; three hashes for 400/500/600 yd, each one IPSC
+        // shoulder width (18") wide at its range; the post continues below the last hash,
+        // then a gap, then a thick bottom post. No horizontal crosshair is drawn in the
+        // manual's diagram, although its text mentions a horizontal subtension in 5 MOA steps.
+        // All values measured from the manual's vector diagram (pp.11–12) at 2400 dpi, with
+        // the scale fixed by the hash widths (4.30/3.44/2.87 MOA) and cross-checked against
+        // the ring opening (5.73 MOA = 18" at 300 yd) and the ring's outer diameter (9.5 MOA
+        // = the manual's "15 inches at 25 yards at 1×"). The manual calls the dot "1 MOA";
+        // it measures 1.38 MOA at this scale, consistent with the 1.34 MOA of the FF13075.
+        // majorSpacing = ring centerline radius; minorSpacing = dot radius; holdoverMarks =
+        // hash depths; windageMarks = hash half-widths; postStart = top of the thick post.
+        // The earlier version of this preset (full circle, ticks at 7/10/13.5/17.5 MOA,
+        // four ticks instead of three) was estimated from a product photo and was wrong.
         ReticlePreset(
             "Firefield RapidStrike Circle Dot (MOA, SFP)",
-            ReticleUnit.MOA, 4.975, 0.67, 22.0,
-            ReticleStyle.CIRCLE_BDC,
-            holdoverMarks = listOf(7.0, 10.0, 13.5, 17.5),
+            ReticleUnit.MOA, 4.375, 0.67, 27.0,
+            ReticleStyle.FIREFIELD_CIRCLE_DOT,
+            holdoverMarks = listOf(6.56, 10.13, 14.69),
+            windageMarks  = listOf(2.15, 1.72, 1.43),
+            postStart = 23.1,
             sfpMagnification = 6.0
         ),
-        // Firefield RapidStrike 1-10×24 SFP — CR1 reticle.
-        // SFP, valid at 10× only. Calibrated for 5.56x45/.223 Rem 55gr FMJ, 100-yd zero.
-        // Horseshoe arc (300° arc, 60° gap at bottom) + 1.34 MOA center dot (0–200 yd);
-        // circle radius from IPSC 18" target at 300 yd (18"/300 yd = 5.73 MOA dia → 2.87 MOA r);
-        // 300-yd holdover at arc gap exit (tip of vertical subtension); hashes at 400/500/600 yd.
-        // holdoverMark depths estimated from .223 55gr FMJ ballistics at 100-yd zero.
-        // Source: Firefield FF13075 user manual pp.14–15.
+        // Firefield RapidStrike 1-10×24 SFP (FF13075) — "CR1" reticle, valid at 10×.
+        // Calibrated for 5.56/.223 55gr FMJ, 100-yd zero. Same etched design as the 1-6×24's
+        // Circle Dot above, with the same MOA values at its own maximum magnification: the
+        // FF13075 manual's vector diagram (p.14), scaled by its own three hashes, measures
+        // ring radius 4.35, opening 5.65, post tip 2.84, hashes 6.50/10.05/14.56 and dot
+        // 1.37 MOA (the manual states 1.34) — all within 1% of the FF13070K measurements,
+        // so the two presets deliberately carry identical numbers. The earlier version
+        // (2.87 MOA ring radius — that is the opening's half-width, not the radius — and
+        // hashes at 6/11/17 MOA estimated from ballistics) was wrong.
         ReticlePreset(
             "Firefield RapidStrike CR1 1-10x24 (MOA, SFP)",
-            ReticleUnit.MOA, 2.87, 0.67, 22.0,
-            ReticleStyle.HORSESHOE_BDC,
-            holdoverMarks = listOf(6.0, 11.0, 17.0),
+            ReticleUnit.MOA, 4.375, 0.67, 27.0,
+            ReticleStyle.FIREFIELD_CIRCLE_DOT,
+            holdoverMarks = listOf(6.56, 10.13, 14.69),
             windageMarks  = listOf(2.15, 1.72, 1.43),
+            postStart = 23.1,
             sfpMagnification = 10.0
         ),
         // ── German/Czech ──────────────────────────────────────────────────────────

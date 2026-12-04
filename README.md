@@ -5,7 +5,7 @@ shooterscalculator.com's MPBR tool. Uses a point-mass exterior ballistics
 simulator with G1 or G7 drag, and supports altitude / temperature / humidity
 atmospheric corrections, full-value crosswind drift, and headwind/tailwind drag effects.
 
-Includes 339 factory ammo presets organized into color-coded categories
+Includes 363 factory ammo presets organized into color-coded categories
 (rifle, rimfire, pistol, shotgun) and 36 scope reticles, with a configurable
 trajectory table (default 0–500 yd in 50 yd steps, max 2,000 yd). DOPE charts
 can be saved to your photos, shared, or printed, optionally with a scope
@@ -143,7 +143,7 @@ changes behaviour, that test fails and this section must be updated with it.
 
 ## Inputs
 
-**Ammo preset** — 339 factory loads picked via a three-step Type → Caliber →
+**Ammo preset** — 363 factory loads picked via a three-step Type → Caliber →
 Load cascade instead of one long scrolling list: pick a category (Rifle
 green, Rimfire blue, Pistol amber, Shotgun purple, or Custom), then a caliber
 within that category, then the specific load. Selecting a load populates all

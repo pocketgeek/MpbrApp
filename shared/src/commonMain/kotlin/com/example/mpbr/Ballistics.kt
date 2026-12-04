@@ -611,15 +611,52 @@ object Ballistics {
         AmmoPreset("224 Valkyrie 60gr V-MAX",     3200.0, 0.265,  60.0, 2.6, 6.0, caliber = "224 Valkyrie"),
         AmmoPreset("224 Valkyrie 75gr ELD-M",     3000.0, 0.240,  75.0, 2.6, 6.0, DragModel.G7, caliber = "224 Valkyrie"),
         AmmoPreset("224 Valkyrie 90gr SMK",       2700.0, 0.285,  90.0, 2.6, 6.0, DragModel.G7, caliber = "224 Valkyrie"),
+        // 22 ARC — Hornady #81542/81539/81541/81544/81543 (24" test barrel) and Federal AE22ARC1/F22ARCFS3.
+        // Muzzle velocities from each maker's product page. BCs: Hornady's published G1 values (62/75/88 gr:
+        // .395/.467/.545; 80 gr ELD-X .485) and Federal's printed BCs, each reproducing that page's own
+        // 100–500 yd velocity table within 1 fps in this solver. Hornady prints no BC for the 70 gr CX;
+        // .393 is the G1 value that reproduces its velocity table (3125 → 2008 fps at 500 yd) within 1 fps.
+        AmmoPreset("22 ARC 62gr ELD-VT V-Match",     3300.0, 0.395,  62.0, 2.6, 6.0, caliber = "22 ARC"),
+        AmmoPreset("22 ARC 70gr CX Superformance",   3125.0, 0.393,  70.0, 2.6, 6.0, caliber = "22 ARC"),
+        AmmoPreset("22 ARC 75gr ELD-M Black",        3075.0, 0.467,  75.0, 2.6, 6.0, caliber = "22 ARC"),
+        AmmoPreset("22 ARC 75gr TMJ American Eagle", 2975.0, 0.400,  75.0, 2.6, 6.0, caliber = "22 ARC"),
+        AmmoPreset("22 ARC 80gr ELD-X",              3010.0, 0.485,  80.0, 2.6, 6.0, caliber = "22 ARC"),
+        AmmoPreset("22 ARC 88gr ELD-M",              2820.0, 0.545,  88.0, 2.6, 6.0, caliber = "22 ARC"),
+        AmmoPreset("22 ARC 90gr Fusion",             2700.0, 0.424,  90.0, 2.6, 6.0, caliber = "22 ARC"),
         AmmoPreset("M193 (5.56×45)",              3250.0, 0.243,  55.0, 2.6, 6.0, caliber = "223 Rem/5.56"),
         AmmoPreset("M855 (5.56×45)",              3025.0, 0.304,  62.0, 2.6, 6.0, caliber = "223 Rem/5.56"),
         AmmoPreset("M855A1 EPR (5.56×45)",        3150.0, 0.152,  62.0, 2.6, 6.0, DragModel.G7, caliber = "223 Rem/5.56"),
         AmmoPreset("Mk262 Mod1 77gr OTM",         2848.0, 0.185,  77.0, 2.6, 6.0, DragModel.G7, caliber = "223 Rem/5.56"),
         // .243/6mm
         AmmoPreset("243 Win 55gr BT",             3850.0, 0.230,  55.0, 2.6, 6.0, caliber = "243 Win"),
-        AmmoPreset("243 Win 80gr SP",             3330.0, 0.325,  80.0, 2.6, 6.0, caliber = "243 Win"),
+        AmmoPreset("243 Win 80gr SP",             3330.0, 0.365,  80.0, 2.6, 6.0, caliber = "243 Win"),
         AmmoPreset("243 Win 95gr BT",             3100.0, 0.400,  95.0, 2.6, 6.0, caliber = "243 Win"),
-        AmmoPreset("243 Win 100gr PP",            2960.0, 0.380, 100.0, 2.6, 6.0, caliber = "243 Win"),
+        AmmoPreset("243 Win 100gr PP",            2960.0, 0.356, 100.0, 2.6, 6.0, caliber = "243 Win"),
+        // 243 Win factory loads (added December 2026), muzzle velocity and G1 BC from each maker's own page:
+        // Winchester (Varmint X 55 LF/58, Deer Season XP, Power Max Bonded; Super-X 80 PSP shares 3350/.255
+        // with Remington's 80 PSP), Remington (AccuTip-V, Core-Lokt Copper/Tipped/PSP, Scirocco), Federal
+        // (Trophy Copper, Fusion, Berger Hybrid Hunter — BCs reproduce Federal's velocity tables within 1 fps)
+        // and Hornady (#83433, #80462, #80463, #8047 — Hornady's pages print no BC, so these are the G1
+        // values that reproduce each page's 100–500 yd velocities within 2 fps). The same check corrected
+        // two older entries: 80gr SP is Federal Power-Shok 243AS (.365, was .325) and 100gr PP is
+        // Winchester Power-Point (.356, was .380).
+        AmmoPreset("243 Win 55gr Varmint X Lead Free",3910.0, 0.195,  55.0, 2.6, 6.0, caliber = "243 Win"),
+        AmmoPreset("243 Win 58gr Varmint X",         3850.0, 0.250,  58.0, 2.6, 6.0, caliber = "243 Win"),
+        AmmoPreset("243 Win 75gr V-MAX Superformance",3580.0, 0.330,  75.0, 2.6, 6.0, caliber = "243 Win"),
+        AmmoPreset("243 Win 75gr AccuTip-V",         3375.0, 0.330,  75.0, 2.6, 6.0, caliber = "243 Win"),
+        AmmoPreset("243 Win 80gr PSP",               3350.0, 0.255,  80.0, 2.6, 6.0, caliber = "243 Win"),
+        AmmoPreset("243 Win 85gr Trophy Copper",     3200.0, 0.391,  85.0, 2.6, 6.0, caliber = "243 Win"),
+        AmmoPreset("243 Win 85gr Core-Lokt Copper",  3200.0, 0.233,  85.0, 2.6, 6.0, caliber = "243 Win"),
+        AmmoPreset("243 Win 90gr ELD-X",             3150.0, 0.410,  90.0, 2.6, 6.0, caliber = "243 Win"),
+        AmmoPreset("243 Win 90gr Scirocco",          3120.0, 0.390,  90.0, 2.6, 6.0, caliber = "243 Win"),
+        AmmoPreset("243 Win 95gr SST Superformance", 3185.0, 0.355,  95.0, 2.6, 6.0, caliber = "243 Win"),
+        AmmoPreset("243 Win 95gr Core-Lokt Tipped",  3140.0, 0.355,  95.0, 2.6, 6.0, caliber = "243 Win"),
+        AmmoPreset("243 Win 95gr Deer Season XP",    3100.0, 0.363,  95.0, 2.6, 6.0, caliber = "243 Win"),
+        AmmoPreset("243 Win 95gr Berger Hybrid Hunter",3050.0, 0.434,  95.0, 2.6, 6.0, caliber = "243 Win"),
+        AmmoPreset("243 Win 95gr Fusion",            2980.0, 0.376,  95.0, 2.6, 6.0, caliber = "243 Win"),
+        AmmoPreset("243 Win 100gr Core-Lokt PSP",    2960.0, 0.356, 100.0, 2.6, 6.0, caliber = "243 Win"),
+        AmmoPreset("243 Win 100gr Power Max Bonded", 2960.0, 0.372, 100.0, 2.6, 6.0, caliber = "243 Win"),
+        AmmoPreset("243 Win 100gr InterLock BTSP",   2960.0, 0.405, 100.0, 2.6, 6.0, caliber = "243 Win"),
         AmmoPreset("6mm ARC 103gr ELD-X",         2800.0, 0.258, 103.0, 2.6, 6.0, DragModel.G7, caliber = "6mm ARC"),
         AmmoPreset("6mm ARC 105gr BTHP",          2750.0, 0.253, 105.0, 2.6, 6.0, DragModel.G7, caliber = "6mm ARC"),
         AmmoPreset("6mm ARC 105gr FMJ Frontier",  2700.0, 0.530, 105.0, 2.6, 6.0, caliber = "6mm ARC"),

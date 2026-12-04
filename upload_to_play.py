@@ -23,9 +23,11 @@ SCOPES       = ["https://www.googleapis.com/auth/androidpublisher"]
 
 # Update this before each release (max 500 characters)
 RELEASE_NOTES = """\
-Firefield RapidStrike reticles corrected (v2.21)
+22 ARC and more 243 Win loads (v2.22)
 
-- Fixed: Firefield RapidStrike 1-6x24 Circle Dot and 1-10x24 CR1 are redrawn from Firefield's own manual diagrams: ring open at the bottom, 300 yd hold at the post tip, hashes at 6.6 / 10.1 / 14.7 MOA for 400 / 500 / 600 yd. The old drawings had the wrong ring and hash positions
+- New caliber: 22 ARC with 7 factory loads from Hornady (62 ELD-VT, 70 CX, 75 ELD-M, 80 ELD-X, 88 ELD-M) and Federal (75 TMJ, 90 Fusion)
+- 243 Win grows from 4 to 21 loads: Winchester, Remington, Federal and Hornady, 55 to 100 gr
+- Fixed: ballistic coefficients of the 243 Win 80gr SP and 100gr PP presets, checked against the makers' velocity tables
 """
 
 def main():

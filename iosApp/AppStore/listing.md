@@ -13,14 +13,14 @@ Character limits are Apple's. Screenshots are in `screenshots/` next to this fil
 
 ## Promotional Text (max 170, can be changed any time without review)
 
-Find your maximum point blank range in seconds and print a DOPE card with your scope's reticle and color-coded holdovers. 338 factory loads, G1/G7 drag, wind.
+Find your maximum point blank range in seconds and print a DOPE card with your scope's reticle and color-coded holdovers. 363 factory loads, G1/G7 drag, wind.
 
 ## Description (max 4000)
 
 MPBR Calculator finds the maximum point blank range for your rifle, pistol or shotgun load: the zero that keeps every shot inside your vital zone from the muzzle out to the farthest possible distance, so you can hold dead-on without thinking about range.
 
 PICK A LOAD
-• 338 factory ammunition presets across rifle, rimfire, pistol and shotgun, chosen by type, caliber and load
+• 363 factory ammunition presets across rifle, rimfire, pistol and shotgun, chosen by type, caliber and load
 • Or enter your own muzzle velocity, ballistic coefficient, bullet weight and sight height
 • G1 or G7 drag model
 

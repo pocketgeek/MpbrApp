@@ -23,11 +23,9 @@ SCOPES       = ["https://www.googleapis.com/auth/androidpublisher"]
 
 # Update this before each release (max 500 characters)
 RELEASE_NOTES = """\
-22 ARC and more 243 Win loads (v2.22)
+Primary Arms GLx 2X reticle (v2.23)
 
-- New caliber: 22 ARC with 7 factory loads from Hornady (62 ELD-VT, 70 CX, 75 ELD-M, 80 ELD-X, 88 ELD-M) and Federal (75 TMJ, 90 Fusion)
-- 243 Win grows from 4 to 21 loads: Winchester, Remington, Federal and Hornady, 55 to 100 gr
-- Fixed: ballistic coefficients of the 243 Win 80gr SP and 100gr PP presets, checked against the makers' velocity tables
+- New reticle: Primary Arms GLx 2X Prism with the ACSS CQB-M5 5.56 reticle - horseshoe, chevron, 400/500 yd BDC dots and ranging bars, measured from the Primary Arms reticle manual
 """
 
 def main():

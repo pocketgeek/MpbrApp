@@ -34,7 +34,7 @@ object Ballistics {
     enum class AmmoCategory { RIFLE, RIMFIRE, PISTOL, SHOTGUN }
 
     enum class ReticleUnit  { MIL, MOA }
-    enum class ReticleStyle { HASH, DOT, CHRISTMAS_TREE, BDC, DRT, BRC, AR_BDC3, FIREFIELD_CIRCLE_DOT, DUPLEX, BALLISTIC_E3, BALLISTIC_3X, SIG_FL4, ACOG_CHEVRON, ACOG_DONUT, CHEVRON_BDC, LEAD_RINGS, SPIDER_SIGHT, RING_BDC, SIG_MRAD_MILLING, SIG_MOA_MILLING, EOTECH_MR5_TREE, VORTEX_EBR7C_MOA_TREE, VORTEX_EBR7C_MRAD_TREE, VORTEX_VMR4_MOA_TREE, VORTEX_VMR4_MRAD_TREE, VORTEX_EBR2C_MOA_TREE, VORTEX_EBR2C_MRAD_TREE, HOLOSUN_510C, HOLOSUN_507COMP, HOLOSUN_507K, EOTECH_HC1, EOTECH_MD6, VORTEX_DEADHOLD_2A }
+    enum class ReticleStyle { HASH, DOT, CHRISTMAS_TREE, BDC, DRT, BRC, AR_BDC3, FIREFIELD_CIRCLE_DOT, DUPLEX, BALLISTIC_E3, BALLISTIC_3X, SIG_FL4, ACOG_CHEVRON, ACOG_DONUT, CHEVRON_BDC, LEAD_RINGS, SPIDER_SIGHT, RING_BDC, SIG_MRAD_MILLING, SIG_MOA_MILLING, EOTECH_MR5_TREE, VORTEX_EBR7C_MOA_TREE, VORTEX_EBR7C_MRAD_TREE, VORTEX_VMR4_MOA_TREE, VORTEX_VMR4_MRAD_TREE, VORTEX_EBR2C_MOA_TREE, VORTEX_EBR2C_MRAD_TREE, HOLOSUN_510C, HOLOSUN_507COMP, HOLOSUN_507K, EOTECH_HC1, EOTECH_MD6, VORTEX_DEADHOLD_2A, PA_ACSS_CQB_M5 }
 
     /**
      * Describes a scope reticle for DOPE chart illustration.
@@ -318,6 +318,30 @@ object Ballistics {
             windageMarks  = listOf(6.5, 13.0),
             postStart     = 40.0,
             sfpMagnification = 4.0
+        ),
+        // ── Primary Arms ─────────────────────────────────────────────────────────
+        // Primary Arms GLx 2X Prism (PA-GLX-2XP-ACSS-5.56) — ACSS CQB-M5 5.56/.308/5.45 reticle.
+        // Fixed 2× etched prism — subtensions always accurate.
+        // Primary Arms publishes no MOA table for this reticle; every value is measured from
+        // the vector artwork in the "2X Prism Reticle Manual ACSS-CQB-M5-5.56/.308/5.45x39"
+        // (linked from the product page), p.5. Scale: the ranging bars are 18" wide at
+        // 300/400/500 yd — all three give the same 3.197 pt/MOA, and the 5'10" (22.28 MOA)
+        // bar spacing, the 6"-at-200 yd chevron width and the 6"-at-400/500 yd dot diameters
+        // all agree with it to three figures.
+        // Zero is the chevron tip (5.56: 50/200 yd). Horseshoe: 12.14 MOA inner / 16.60 MOA
+        // outer radius (outer edge = 8.6 mph lead), open over the bottom 90°. Chevron 2.86 MOA
+        // wide; leg bottoms (the 300 yd hold) 1.95 MOA below the tip. BDC dots at 5.0 and
+        // 8.6 MOA (400/500 yd). Non-illuminated ranging bars at 20.0/25.6/28.9 MOA with the
+        // "range upwards from here" base bar at 42.3 MOA — the base bar lies outside the
+        // drawn view (vertExtent 31) so the horseshoe and BDC holds stay legible.
+        // majorSpacing = horseshoe centerline radius, minorSpacing = chevron half-width,
+        // holdoverMarks = BDC dot depths, windageMarks = BDC dot radii (same index).
+        ReticlePreset(
+            "Primary Arms GLx 2X ACSS CQB-M5 5.56 (MOA, 2×)",
+            ReticleUnit.MOA, 14.37, 1.43, 31.0,
+            ReticleStyle.PA_ACSS_CQB_M5,
+            holdoverMarks = listOf(5.0, 8.6),
+            windageMarks  = listOf(0.715, 0.573)
         ),
         // ── SIG Sauer ────────────────────────────────────────────────────────────
         // SIG Sauer Tango SPR 1-4×24 SFP — BDC1 reticle. SFP, valid at 4× only.

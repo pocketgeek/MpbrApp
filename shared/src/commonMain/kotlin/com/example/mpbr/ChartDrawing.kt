@@ -31,6 +31,16 @@ private const val FF_CIRCLE_DOT_POST_TIP = 2.88f   // top of the thin post = 300
 private const val FF_CIRCLE_DOT_POST_END = 21.3f   // bottom of the thin post
 private const val FF_CIRCLE_DOT_THICK_HW = 1.2f    // half-width of the thick bottom post
 
+// Primary Arms ACSS CQB-M5 5.56 (GLx 2X Prism) — MOA, measured from the reticle manual's
+// vector artwork (see the PA_ACSS_CQB_M5 drawing branch and the preset comment).
+private const val PA_CQB_M5_RING_THICK   = 4.46f   // horseshoe band thickness (12.14 → 16.60 MOA)
+private const val PA_CQB_M5_CHEV_LEG     = 1.954f  // chevron leg bottoms below the tip (300 yd hold)
+private const val PA_CQB_M5_CHEV_LEG_HW  = 0.906f  // half-width at the leg bottoms' inner corners
+private const val PA_CQB_M5_CHEV_NOTCH   = 1.05f   // inner apex below the tip
+private const val PA_CQB_M5_BAR_THICK    = 1.0f    // ranging bar thickness
+// Ranging bars: depth below the chevron tip to half-width (18" at 300/400/500 yd; base bar = 300 yd width).
+private val PA_CQB_M5_BARS = listOf(20.0f to 2.865f, 25.57f to 2.149f, 28.91f to 1.719f, 42.28f to 2.865f)
+
 private data class ReticleCallout(val x: Float, val y: Float, val color: Int, val label: String)
 
 /**
@@ -1271,6 +1281,47 @@ private fun drawReticleSection(
                             dv += reticle.minorSpacing.toFloat()
                         }
                     }
+                }
+            }
+
+            Ballistics.ReticleStyle.PA_ACSS_CQB_M5 -> {
+                // Primary Arms ACSS CQB-M5 5.56/.308/5.45 (GLx 2X Prism). No crosshair at all:
+                // a thick horseshoe centered on the chevron tip and open over the bottom 90°
+                // (ends cut radially at 45° below horizontal), a solid ∧ chevron whose tip is
+                // the zero, two BDC dots below it (400/500 yd; diameters range a 6" target at
+                // those distances) and, well below the horseshoe, the plain ranging bars.
+                val pFill = ChartPaint().apply { style = PaintStyle.FILL; color = ChartColor.BLACK }
+                val ringR = reticle.majorSpacing.toFloat() * ppu
+                cv.drawArc(ChartRect(cx - ringR, cy - ringR, cx + ringR, cy + ringR), 135f, 270f, false,
+                    ChartPaint().apply {
+                        style = PaintStyle.STROKE; color = ChartColor.BLACK
+                        strokeWidth = (PA_CQB_M5_RING_THICK * ppu).coerceAtLeast(s * 2f)
+                    })
+
+                // Chevron: tip at center, outer corners at (±hw, hw), leg bottoms' inner corners
+                // at (±legHW, leg), inner apex at notch.
+                val hw    = reticle.minorSpacing.toFloat() * ppu
+                val leg   = PA_CQB_M5_CHEV_LEG * ppu
+                val legHW = PA_CQB_M5_CHEV_LEG_HW * ppu
+                cv.drawPath(ChartPath().apply {
+                    moveTo(cx, cy)
+                    lineTo(cx + hw, cy + hw)
+                    lineTo(cx + legHW, cy + leg)
+                    lineTo(cx, cy + PA_CQB_M5_CHEV_NOTCH * ppu)
+                    lineTo(cx - legHW, cy + leg)
+                    lineTo(cx - hw, cy + hw)
+                    close()
+                }, pFill)
+
+                reticle.holdoverMarks.forEachIndexed { i, h ->
+                    val dotR = (reticle.windageMarks.getOrNull(i) ?: 0.6).toFloat() * ppu
+                    cv.drawCircle(cx, cy + h.toFloat() * ppu, dotR.coerceAtLeast(s * 1.5f), pFill)
+                }
+
+                val barHT = (PA_CQB_M5_BAR_THICK * ppu / 2f).coerceAtLeast(s * 0.75f)
+                for ((depth, barHW) in PA_CQB_M5_BARS) {
+                    val by = cy + depth * ppu
+                    cv.drawRect(cx - barHW * ppu, by - barHT, cx + barHW * ppu, by + barHT, pFill)
                 }
             }
 

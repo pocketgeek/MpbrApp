@@ -33,7 +33,8 @@ interface MpbrPlatform {
 
 /**
  * Renders a chart drawing into an [ImageBitmap]. [draw] calls its `newCanvas(width,
- * height)` argument exactly once (see renderReticle / renderDopeChart).
+ * height)` argument at least once; the last canvas requested becomes the image
+ * (renderDopeChart first asks for a 1×1 canvas to measure text).
  * Android: android.graphics.Bitmap + AndroidChartCanvas. iOS: Skia bitmap + SkiaChartCanvas.
  */
 expect fun renderImage(draw: (newCanvas: (width: Int, height: Int) -> ChartCanvas) -> Unit): ImageBitmap

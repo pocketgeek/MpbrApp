@@ -159,7 +159,14 @@ private fun drawReticleSection(
         "Reticle: ${reticle.name} @ ${formatNum(magFactor * reticle.sfpMagnification)}×"
     else
         "Reticle: ${reticle.name}"
-    cv.drawText(lText, cx - cv.measureText(lText, pLbl) / 2f, sectionTop + s * 8f + bsz * 0.72f, pLbl)
+    // Centered over the circle, but long names would run off the left edge (cx is only
+    // ~26% across): shrink to fit the image width, then clamp inside the margins.
+    val lblMargin = s * 6f
+    val lblMaxW   = w - 2 * lblMargin
+    cv.measureText(lText, pLbl).let { if (it > lblMaxW) pLbl.textSize *= lblMaxW / it }
+    val lblW = cv.measureText(lText, pLbl)
+    val lblX = (cx - lblW / 2f).coerceIn(lblMargin, w - lblMargin - lblW)
+    cv.drawText(lText, lblX, sectionTop + s * 8f + bsz * 0.72f, pLbl)
 
     // ---- pre-compute visible callouts before entering clip ----
     // Each entry: (y position in bitmap, color, label text)
@@ -1794,9 +1801,48 @@ fun renderReticle(
 }
 
 /**
+ * Splits [text] into lines no wider than [maxW]: first at "  |  " field separators,
+ * then at spaces, and as a last resort mid-word. Blank input yields one empty line.
+ */
+private fun wrapText(text: String, maxW: Float, width: (String) -> Float): List<String> {
+    if (width(text) <= maxW) return listOf(text)
+    fun greedy(tokens: List<String>, sep: String, breakToken: (String) -> List<String>): List<String> {
+        val out = mutableListOf<String>()
+        var cur = ""
+        for (tok in tokens) {
+            val joined = if (cur.isEmpty()) tok else cur + sep + tok
+            when {
+                width(joined) <= maxW -> cur = joined
+                width(tok) <= maxW -> { if (cur.isNotEmpty()) out += cur; cur = tok }
+                else -> {
+                    if (cur.isNotEmpty()) out += cur
+                    val pieces = breakToken(tok)
+                    out += pieces.dropLast(1)
+                    cur = pieces.last()
+                }
+            }
+        }
+        out += cur
+        return out
+    }
+    fun chars(word: String): List<String> {
+        val out = mutableListOf<String>()
+        var cur = ""
+        for (ch in word) {
+            if (cur.isNotEmpty() && width(cur + ch) > maxW) { out += cur; cur = "" }
+            cur += ch
+        }
+        return out + cur
+    }
+    fun words(seg: String) = greedy(seg.split(' ').filter { it.isNotEmpty() }.ifEmpty { listOf("") }, " ", ::chars)
+    return greedy(text.split("  |  "), "  |  ", ::words)
+}
+
+/**
  * Renders a DOPE card, 1200 px wide (3× scale so text is sharp when viewed or printed).
- * Height depends on content; [newCanvas] is called once with the final size and must
- * return a canvas over a fresh image of that size. [dateText] is the "Date:" header
+ * Height depends on content (long header lines and notes wrap), so [newCanvas] is called
+ * twice: first at 1×1 purely to measure text, then with the final size; the last canvas
+ * requested is the image. [dateText] is the "Date:" header
  * value (formatted by the caller, since common code has no date formatting).
  */
 fun renderDopeChart(
@@ -1876,15 +1922,20 @@ fun renderDopeChart(
         if (showEnergy) add(if (metricMode) "E (J)" else "E (ft·lb)")
     }
 
-    val reticleH = if (reticle != null) 640 else 0
-    val headerH  = pad + tsz.toInt() + 14 + info.size * lnH + pad
-    val tableH   = pad + (bsz * 0.2f).toInt() + s * 2 + s + (bsz * 0.8f).toInt() + s * 2 + rwH * result.trajectoryTable.size + pad
-    val noteLines = if (notes.isBlank()) emptyList() else notes.lines()
-    val notesH   = if (noteLines.isEmpty()) 0 else s + pad + lnH + noteLines.size * lnH + pad
-    val h        = headerH + s + (if (reticle != null) reticleH + s else 0) + tableH + notesH
-
-    val cv  = newCanvas(w, h)
-    cv.drawColor(ChartColor.WHITE)
+    val rows = result.trajectoryTable.map { row ->
+        buildList {
+            add(if (metricMode) "%.0f".fmt(row.rangeYards * Units.YD_TO_M)  else "${row.rangeYards}")
+            add(if (metricMode) "%.1f".fmt(row.dropInches  * Units.IN_TO_CM)   else "%.1f".fmt(row.dropInches))
+            if (showMoa) add("%.1f".fmt(row.holdoverMoa))
+            if (showMil) add("%.2f".fmt(row.holdoverMil))
+            if (showDrift) {
+                if (showMoa) add("%.1f".fmt(row.driftMoa))
+                if (showMil) add("%.2f".fmt(row.driftMil))
+            }
+            add(if (metricMode) "%.0f".fmt(row.velocityFps * Units.FT_TO_M) else "%.0f".fmt(row.velocityFps))
+            if (showEnergy) add(if (metricMode) "%.0f".fmt(row.energyFtLb * Units.FTLB_TO_J) else "%.0f".fmt(row.energyFtLb))
+        }
+    }
 
     val pTitle  = ChartPaint().apply {
         color = ChartColor.BLACK; textSize = tsz; bold = true
@@ -1898,10 +1949,51 @@ fun renderDopeChart(
     val pRule   = ChartPaint(antiAlias = false).apply { color = 0xFFCCCCCC.toInt() }
     val pStripe = ChartPaint(antiAlias = false).apply { color = 0xFFF0F0F0.toInt() }
 
+    // ---- measure (on a throwaway canvas) so nothing runs off the right edge ----
+    val maxW = (w - 2 * pad).toFloat()
+    val mcv  = newCanvas(1, 1)
+    val titleLines = wrapText(cardTitle.ifBlank { "MPBR DOPE CARD" }, maxW) { mcv.measureText(it, pTitle) }
+    val infoLines  = info.flatMap { line -> wrapText(line, maxW) { mcv.measureText(it, pBody) } }
+    val noteLines  = if (notes.isBlank()) emptyList()
+                     else notes.lines().flatMap { line -> wrapText(line, maxW) { mcv.measureText(it, pBody) } }
+
+    // Table columns: equal widths when every column fits (the usual case), otherwise
+    // widths follow content, and if even that is too wide the table text shrinks.
+    val colGap = pad / 2f
+    val need = cols.indices.map { i ->
+        maxOf(mcv.measureText(cols[i], pHdr), rows.maxOfOrNull { mcv.measureText(it[i], pBody) } ?: 0f) + colGap
+    }
+    val equalW = maxW / cols.size
+    var tblSize = bsz
+    val colW: List<Float> = when {
+        need.all { it <= equalW } -> List(cols.size) { equalW }
+        need.sum() <= maxW -> (maxW - need.sum()).let { extra -> need.map { it + extra / cols.size } }
+        else -> {
+            val k = maxW / need.sum()
+            tblSize *= k
+            need.map { it * k }
+        }
+    }
+    val tblHdr  = ChartPaint().apply { color = ChartColor.BLACK; textSize = tblSize; bold = true }
+    val tblBody = ChartPaint().apply { color = ChartColor.BLACK; textSize = tblSize }
+    val colX = colW.runningFold(pad.toFloat()) { x, cw -> x + cw }
+
+    val reticleH = if (reticle != null) 640 else 0
+    val headerH  = pad + tsz.toInt() + (titleLines.size - 1) * (tsz + 12).toInt() + 14 + infoLines.size * lnH + pad
+    val tableH   = pad + (bsz * 0.2f).toInt() + s * 2 + s + (bsz * 0.8f).toInt() + s * 2 + rwH * rows.size + pad
+    val notesH   = if (noteLines.isEmpty()) 0 else s + pad + lnH + noteLines.size * lnH + pad
+    val h        = headerH + s + (if (reticle != null) reticleH + s else 0) + tableH + notesH
+
+    val cv  = newCanvas(w, h)
+    cv.drawColor(ChartColor.WHITE)
+
     var y = pad.toFloat() + tsz
-    cv.drawText(cardTitle.ifBlank { "MPBR DOPE CARD" }, pad.toFloat(), y, pTitle)
+    titleLines.forEachIndexed { i, line ->
+        if (i > 0) y += (tsz + 12).toInt()
+        cv.drawText(line, pad.toFloat(), y, pTitle)
+    }
     y += 14f
-    for (line in info) { y += lnH; cv.drawText(line, pad.toFloat(), y, pBody) }
+    for (line in infoLines) { y += lnH; cv.drawText(line, pad.toFloat(), y, pBody) }
     y += pad
 
     cv.drawRect(0f, y, w.toFloat(), y + s, pRule)
@@ -1915,27 +2007,14 @@ fun renderDopeChart(
     }
     y += pad
 
-    val colW = (w - 2 * pad).toFloat() / cols.size
-    cols.forEachIndexed { i, col -> cv.drawText(col, pad + i * colW, y, pHdr) }
+    cols.forEachIndexed { i, col -> cv.drawText(col, colX[i], y, tblHdr) }
     y += bsz * 0.2f + s * 2   // descent + equal gap
     cv.drawRect(0f, y, w.toFloat(), y + s, pRule)
     y += s + bsz * 0.8f + s * 2  // skip divider + equal gap + ascent
 
-    result.trajectoryTable.forEachIndexed { idx, row ->
+    rows.forEachIndexed { idx, cells ->
         if (idx % 2 == 1) cv.drawRect(0f, y - bsz * 0.9f, w.toFloat(), y + bsz * 0.3f, pStripe)
-        val cells = buildList {
-            add(if (metricMode) "%.0f".fmt(row.rangeYards * Units.YD_TO_M)  else "${row.rangeYards}")
-            add(if (metricMode) "%.1f".fmt(row.dropInches  * Units.IN_TO_CM)   else "%.1f".fmt(row.dropInches))
-            if (showMoa) add("%.1f".fmt(row.holdoverMoa))
-            if (showMil) add("%.2f".fmt(row.holdoverMil))
-            if (showDrift) {
-                if (showMoa) add("%.1f".fmt(row.driftMoa))
-                if (showMil) add("%.2f".fmt(row.driftMil))
-            }
-            add(if (metricMode) "%.0f".fmt(row.velocityFps * Units.FT_TO_M) else "%.0f".fmt(row.velocityFps))
-            if (showEnergy) add(if (metricMode) "%.0f".fmt(row.energyFtLb * Units.FTLB_TO_J) else "%.0f".fmt(row.energyFtLb))
-        }
-        cells.forEachIndexed { i, cell -> cv.drawText(cell, pad + i * colW, y, pBody) }
+        cells.forEachIndexed { i, cell -> cv.drawText(cell, colX[i], y, tblBody) }
         y += rwH
     }
 

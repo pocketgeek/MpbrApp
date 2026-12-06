@@ -23,9 +23,11 @@ SCOPES       = ["https://www.googleapis.com/auth/androidpublisher"]
 
 # Update this before each release (max 500 characters)
 RELEASE_NOTES = """\
-Primary Arms GLx 2X reticle (v2.23)
+DOPE chart fits on the page (v2.24)
 
-- New reticle: Primary Arms GLx 2X Prism with the ACSS CQB-M5 5.56 reticle - horseshoe, chevron, 400/500 yd BDC dots and ranging bars, measured from the Primary Arms reticle manual
+- Long header lines, titles, ammo names and notes now wrap instead of being cut off at the edge of the exported DOPE chart
+- Table columns no longer overlap when MOA, MIL, wind and energy are all shown
+- Long reticle names above the scope picture stay fully visible
 """
 
 def main():

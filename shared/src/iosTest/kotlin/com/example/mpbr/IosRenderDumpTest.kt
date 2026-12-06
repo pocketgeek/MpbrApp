@@ -66,5 +66,12 @@ class IosRenderDumpTest {
             showEnergy = true, showDrift = true, reticle = milRet, metricMode = true, headwindMph = -3.0) })
         save("dope_no_energy", renderToPng { renderDopeChart(it, date, calm, "Custom", 0.0, 59.0, 0.0, 0.0, 8.0,
             showEnergy = false, showDrift = false, cardTitle = "") })
+        // Worst case for text fitting: every table column, a long reticle name, long header lines and notes.
+        val longRet = Ballistics.RETICLE_PRESETS.maxBy { it.name.length }
+        save("dope_overflow_metric", renderToPng { renderDopeChart(it, date, m80(-12.0, -15.0, 1000), "400 Legend 300gr Super Suppressed (subsonic)", 12345.0, -20.0, 100.0, -12.0, 10.0,
+            showEnergy = true, showDrift = true, reticle = longRet, cardTitle = "Elk Camp 2026 Long-Range DOPE Card for the Bergara",
+            notes = "Zeroed 2026-11-30 at 100 yd off a bench with a bipod and rear bag, 5-shot group 0.9 MOA\nTurret: 2 clicks up", metricMode = true, headwindMph = -15.0, magFactor = 0.5)}) 
+        save("dope_overflow_all_cols", renderToPng { renderDopeChart(it, date, m80(12.0, 15.0, 1000), "400 Legend 300gr Super Suppressed (subsonic)", 12345.0, 100.0, 100.0, 12.0, 10.0,
+            showEnergy = true, showDrift = true) })
     }
 }

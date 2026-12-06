@@ -59,6 +59,11 @@ class SkiaChartCanvas(private val canvas: Canvas) : ChartCanvas {
 
     private fun ChartPaint.font(): Font = Font(if (bold) boldFace else regularFace, textSize)
 
+    // Sum of glyph advances: the width drawString() actually covers. skiko's
+    // Font.measureTextWidth() under-reports it badly (645 px vs 1429 px drawn for a
+    // 50-character 54 px line), which broke DOPE chart text wrapping and centering.
+    private fun Font.advance(text: String): Float = getWidths(getStringGlyphs(text)).sum()
+
     override fun drawColor(color: Int) {
         canvas.drawPaint(Paint().also { it.color = color })
     }
@@ -87,13 +92,13 @@ class SkiaChartCanvas(private val canvas: Canvas) : ChartCanvas {
         val font = paint.font()
         val dx = when (paint.textAlign) {
             TextAlign.LEFT -> 0f
-            TextAlign.CENTER -> font.measureTextWidth(text) / 2f
-            TextAlign.RIGHT -> font.measureTextWidth(text)
+            TextAlign.CENTER -> font.advance(text) / 2f
+            TextAlign.RIGHT -> font.advance(text)
         }
         canvas.drawString(text, x - dx, y, font, paint.toSkia())
     }
 
-    override fun measureText(text: String, paint: ChartPaint): Float = paint.font().measureTextWidth(text)
+    override fun measureText(text: String, paint: ChartPaint): Float = paint.font().advance(text)
 
     override fun save(): Int = canvas.save()
 

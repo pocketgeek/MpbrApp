@@ -17,7 +17,7 @@ import kotlinx.serialization.json.put
 // key "sessions", as since v1.x; iOS: NSUserDefaults). The format is unchanged from
 // the org.json implementation: same keys, insertion order, null presetName/reticleName
 // omitted, and the same fallbacks when reading sessions saved by older versions
-// (missing headwind → "0", dopeNotes/currentMag → "", targetDistYards → "100",
+// (missing headwind → "0", dopeNotes/currentMag/customName → "", targetDistYards → "100",
 // booleans → false). SessionsJsonTest pins this.
 
 data class SessionData(
@@ -29,6 +29,7 @@ data class SessionData(
     val vitalZone: String,
     val dragModel: String,
     val presetName: String?,
+    val customName: String = "",
     val altitude: String,
     val temperature: String,
     val humidity: String,
@@ -55,6 +56,7 @@ internal fun SessionData.toJson(): JsonObject = buildJsonObject {
     put("vitalZone",   vitalZone)
     put("dragModel",   dragModel)
     presetName?.let { put("presetName", it) }
+    if (customName.isNotEmpty()) put("customName", customName)
     put("altitude",    altitude)
     put("temperature", temperature)
     put("humidity",    humidity)
@@ -97,6 +99,7 @@ internal fun JsonObject.toSessionData() = SessionData(
     vitalZone    = getString("vitalZone"),
     dragModel    = getString("dragModel"),
     presetName   = optString("presetName").ifEmpty { null },
+    customName   = optString("customName"),
     altitude     = getString("altitude"),
     temperature  = getString("temperature"),
     humidity     = getString("humidity"),

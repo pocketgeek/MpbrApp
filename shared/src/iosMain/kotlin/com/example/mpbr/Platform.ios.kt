@@ -97,33 +97,43 @@ class IosPlatform : MpbrPlatform {
 
     override fun writeSessionsJson(json: String) = defaults.setObject(json, forKey = SESSIONS_KEY)
 
-    override fun saveChart(chart: ImageBitmap, ammoLabel: String, onResult: (message: String) -> Unit) {
-        val image = chart.jpegData()?.let { UIImage(data = it) } ?: return onResult("Save failed")
+    override fun saveChart(charts: List<ImageBitmap>, ammoLabel: String, onResult: (message: String) -> Unit) {
+        val images = charts.map { chart -> chart.jpegData()?.let { UIImage(data = it) } ?: return onResult("Save failed") }
         PHPhotoLibrary.requestAuthorizationForAccessLevel(PHAccessLevelAddOnly) { status ->
             if (status == PHAuthorizationStatusAuthorized || status == PHAuthorizationStatusLimited) {
                 PHPhotoLibrary.sharedPhotoLibrary().performChanges({
-                    PHAssetChangeRequest.creationRequestForAssetFromImage(image)
-                }) { ok, _ -> onMain { onResult(if (ok) "Saved to Photos" else "Save failed") } }
+                    images.forEach { PHAssetChangeRequest.creationRequestForAssetFromImage(it) }
+                }) { ok, _ ->
+                    onMain {
+                        onResult(when {
+                            !ok -> "Save failed"
+                            images.size > 1 -> "Saved ${images.size} pages to Photos"
+                            else -> "Saved to Photos"
+                        })
+                    }
+                }
             } else {
                 onMain { onResult("Allow Photos access in Settings to save charts") }
             }
         }
     }
 
-    override fun shareChart(chart: ImageBitmap, ammoLabel: String, onResult: (message: String) -> Unit) {
+    override fun shareChart(charts: List<ImageBitmap>, ammoLabel: String, onResult: (message: String) -> Unit) {
         // Share a named file (not a bare image) so receivers keep "DOPE_<load>_<time>.jpg".
         // Stale share files are dropped first, as on Android.
         val dir = NSTemporaryDirectory() + "shared_charts"
         val fm = NSFileManager.defaultManager
         fm.removeItemAtPath(dir, null)
         fm.createDirectoryAtPath(dir, withIntermediateDirectories = true, attributes = null, error = null)
-        val path = "$dir/${dopeChartFileName(ammoLabel)}"
-        val data = chart.jpegData()
-        val presenter = topViewController()
-        if (data == null || !data.writeToFile(path, atomically = true) || presenter == null) {
-            onResult("Share failed"); return
+        val now = nowLocal()
+        val urls = charts.mapIndexed { i, chart ->
+            val path = "$dir/${dopeChartFileName(ammoLabel, now, i + 1)}"
+            val data = chart.jpegData()
+            if (data == null || !data.writeToFile(path, atomically = true)) { onResult("Share failed"); return }
+            NSURL.fileURLWithPath(path)
         }
-        val sheet = UIActivityViewController(activityItems = listOf(NSURL.fileURLWithPath(path)), applicationActivities = null)
+        val presenter = topViewController() ?: run { onResult("Share failed"); return }
+        val sheet = UIActivityViewController(activityItems = urls, applicationActivities = null)
         // iPad presents the share sheet as a popover, which needs an anchor.
         sheet.popoverPresentationController?.let { pop ->
             pop.sourceView = presenter.view
@@ -132,15 +142,16 @@ class IosPlatform : MpbrPlatform {
         presenter.presentViewController(sheet, animated = true, completion = null)
     }
 
-    override fun printChart(chart: ImageBitmap, jobName: String) {
-        val image = chart.jpegData()?.let { UIImage(data = it) } ?: return
+    override fun printChart(charts: List<ImageBitmap>, jobName: String) {
+        val images = charts.map { chart -> chart.jpegData()?.let { UIImage(data = it) } ?: return }
         val info = UIPrintInfo.printInfo().apply {
             this.jobName = jobName
             outputType = UIPrintInfoOutputType.UIPrintInfoOutputGeneral
         }
         UIPrintInteractionController.sharedPrintController.apply {
             printInfo = info
-            printingItem = image   // UIKit scales a single image to fit the page
+            // UIKit scales each image to fit its own page.
+            if (images.size == 1) printingItem = images.single() else printingItems = images
             presentAnimated(true, completionHandler = null)
         }
     }

@@ -32,8 +32,8 @@ Android screenshots below; the iOS App Store screenshots are in
 </tr>
 <tr>
 <td align="center"><img src="screenshots/Screenshot_20260829-102600.MPBR%20Calculator.png" width="190"><br><em>Trajectory table and Save DOPE Chart</em></td>
-<td align="center"><img src="screenshots/DOPE_M80__7_62_51_NATO__20261206_160904.jpg" width="190"><br><em>Exported DOPE chart JPEG</em></td>
-<td></td>
+<td align="center"><img src="screenshots/DOPE_M80__7_62_51_NATO__20261206_195937.jpg" width="190"><br><em>Exported DOPE chart JPEG</em></td>
+<td align="center"><img src="screenshots/DOPE_M80__7_62_51_NATO__20261206_195937_p2.jpg" width="190"><br><em>Page 2 for SFP reticles: holdovers at each magnification</em></td>
 </tr>
 </table>
 
@@ -147,8 +147,13 @@ changes behaviour, that test fails and this section must be updated with it.
 Load cascade instead of one long scrolling list: pick a category (Rifle
 green, Rimfire blue, Pistol amber, Shotgun purple, or Custom), then a caliber
 within that category, then the specific load. Selecting a load populates all
-bullet and sight fields. Editing any field manually switches the Type
-selector back to "Custom".
+bullet and sight fields. Editing a Bullet & Sight field (velocity, BC, weight,
+sight height, vital zone) keeps the load selected: each field has a
+**Default** button beside it that lights up once the value differs from the
+load's and restores it. Switching the G1/G7 drag model does switch to
+"Custom", since a load's BC belongs to its own model. With **Custom** selected,
+a **Load Name** field names the load for the DOPE chart, its file name and the
+session name; left blank, a custom load is "Bubba's Pissin' Hot Loads".
 
 Shotgun notes: smoothbore slug presets use 0.5" sight height (bead) and an 8"
 vital zone (deer); sabot presets use 1.5" (scoped rifled barrel). Buckshot
@@ -178,6 +183,8 @@ magnification. When this field applies, the reticle illustration's title
 also prints the magnification it was drawn at (e.g. "Reticle: Vortex
 Dead-Hold BDC (MOA, SFP) @ 6×"), on-screen and in the exported/printed
 DOPE chart, so it's never ambiguous which power a saved chart reflects.
+SFP reticles also add a second **Holdovers by Magnification** page to the DOPE
+chart (see below).
 
 Presets are sorted by manufacturer:
 
@@ -217,7 +224,7 @@ Presets are sorted by manufacturer:
 | <img src="screenshots/reticles/32_Vortex_EBR_2C_MOA_FFP.png" width="90"> Vortex EBR-2C (MOA, FFP) | MOA | FFP (all mags) | Vortex EBR-2C MOA tree | Genuinely different design from EBR-7C, not just a rescale: open center (.25 MOA gap), fine dot-grid tree (0.3 MOA dot pitch) rows every 4 MOA to 36 MOA, horizontal numbered ticks at 2x the vertical spacing (every 8 MOA vs every 4 MOA), thick posts on left/right/bottom only (no top post). Diamondback Tactical 4-16x44 FFP. Source: Vortex EBR-2C MOA reticle manual (M-00209-1) |
 | <img src="screenshots/reticles/33_Vortex_EBR_2C_MRAD_FFP.png" width="90"> Vortex EBR-2C (MRAD, FFP) | MIL | FFP (all mags) | Vortex EBR-2C MRAD tree | Same family as the MOA version above with its own asymmetry: dot-tree rows every 1 mil (twice as dense as the numbered ticks, which are every 2 mil on both axes here — unlike the MOA version's 2x horizontal spacing). Open center .06 mil gap; dot pitch .075 mil; thick posts left/right/bottom only at 9.1 mil. Diamondback Tactical 4-16x44 FFP. Source: Vortex EBR-2C MRAD reticle manual (M-00210-0) |
 | <img src="screenshots/reticles/28_Vortex_Spitfire_AR_DRT_MOA_1.png" width="90"> Vortex Spitfire AR DRT (MOA, 1×) | MOA | 1× (always accurate) | DRT | 3 MOA center dot; inner ring 44 MOA ID / 6 MOA thick; outer ring 140 MOA ID / 3 MOA thick |
-| <img src="screenshots/reticles/29_Vortex_Strike_Eagle_AR_BDC3_MOA_SFP.png" width="90"> Vortex Strike Eagle AR-BDC3 (MOA, SFP) | MOA | SFP (8×) | AR-BDC3 | Horseshoe (large top arc + side hooks, open bottom) + 1 MOA center dot; BDC post at 2.4/5.6/9.5/14.6 MOA (300–600 yd); windage dot rows widening at 1 MOA steps to ±5/7/10/12 MOA; "3"–"6" range labels and "10" mph wind label at 600 yd |
+| <img src="screenshots/reticles/29_Vortex_Strike_Eagle_AR_BDC3_MOA_SFP.png" width="90"> Vortex Strike Eagle AR-BDC3 (MOA, SFP) | MOA | SFP (8×) | AR-BDC3 | 3-piece horseshoe (7.8–9.0 MOA radius, open at bottom) + 1 MOA center dot; open center — the vertical stadia starts at the 300 yd hash; BDC hashes at 2.4/5.6/9.5/14.7 MOA (300–600 yd) with short ticks between; 5/10/15 mph wind dots per row (10/15 only at 300 yd), rows numbered 4/5/6, "10" mph labels; 3/4/5/6 ranging ladder (18" shoulders) 30–37 MOA up and tapered edge posts from 32.7 MOA (outside the default view). Measured from the vector artwork in Vortex reticle manual M-00281-0, scaled by its 5.56 drop table |
 | <img src="screenshots/reticles/30_Vortex_VMR_4_MOA_FFP.png" width="90"> Vortex VMR-4 (MOA, FFP) | MOA | FFP (all mags) | Vortex VMR-4 ladder | CORRECTED (was previously a dot-grid tree, an incorrect assumption carried over from the EBR-7C preset). Real design: ladder crosshair numbered 4–24 MOA (thick posts at ±24) with dotted windage drop-lines hanging from each major tick, dots growing with distance. Top arm (8 MOA) is an estimate. Source: Vortex Reticle Manual M-00358-0, pp.2-3. Viper HD 5-25×50 FFP |
 | <img src="screenshots/reticles/31_Vortex_VMR_4_MRAD_FFP.png" width="90"> Vortex VMR-4 (MRAD, FFP) | MIL | FFP (all mags) | Vortex VMR-4 ladder | Same corrected design as the MOA version: ladder crosshair numbered 1–6 MRAD (thick posts at ±6) with dotted windage drop-lines. Top arm (4 MRAD) is an estimate. Source: Vortex Reticle Manual M-00359-0, pp.2-3. Viper HD 5-25×50 FFP |
 
@@ -332,7 +339,8 @@ Charts/** in the gallery (Android 8 or earlier asks for storage permission
 the first time); on iOS, the Photos library (iOS asks for permission to add
 photos the first time). **Share** opens the system share sheet with the same
 JPEG so you can text or email it directly, without saving it to your photos.
-**Print** sends the image to the system print dialog (AirPrint, PDF, etc.).
+**Print** sends the chart to the system print dialog (AirPrint, Mopria, PDF,
+etc.) as a document, so two-sided printing works for multi-page charts.
 All three render:
 
 - Load name, near/far zero, MPBR, max ordinate, bore angle
@@ -341,7 +349,9 @@ All three render:
   the reticle's crosshair and marks. Each trajectory range gets a unique color:
   a filled dot placed at the bullet's actual 2D position on the reticle
   (elevation + crosswind drift), a dashed leader line, and a bold
-  "250 yd (2.3 MOA)" label. Labels that would overlap are skipped; points
+  "250 yd (2.3 MOA)" label. A range keeps the same color everywhere it
+  appears (on-screen, on the DOPE card and on every panel of the SFP page),
+  and ranges shown together always differ. Labels that would overlap are skipped; points
   outside the reticle's extent are omitted. FFP reticles work at any
   magnification; for SFP reticles the dots are placed for the Current
   Magnification you entered, and the title shows that magnification.
@@ -352,6 +362,12 @@ All three render:
 - **Notes section** (if the Notes field is non-empty) — rendered at the bottom
   after the trajectory table; each newline in the field becomes a separate line
 - Date of generation
+
+**SFP reticles get a second page**, *Holdovers by Magnification*: the reticle
+with this load's holdover dots at each power from the scope's lowest to its
+calibrated magnification — 0.5× steps when they fit, otherwise the smallest
+wider step, up to 10 panels (a letter page). Save writes it as a second JPEG
+(`…_p2.jpg`), Share sends both images, and Print prints two pages.
 
 ## Easter eggs
 

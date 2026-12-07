@@ -346,14 +346,47 @@ class BallisticsTest {
     }
 
     @Test
+    fun sfpMagnificationStepsUseHalfPowerWhenTheyFitAndAlwaysEndAtMax() {
+        assertEquals(listOf(1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0), sfpMagnificationSteps(1.0, 4.0))
+        assertEquals(listOf(1.5, 2.0, 2.5, 3.0, 3.5, 4.0), sfpMagnificationSteps(1.5, 4.0))
+        // 1-8× at 0.5× would be 15 panels: widen to whole powers.
+        assertEquals((1..8).map { it.toDouble() }, sfpMagnificationSteps(1.0, 8.0))
+        // 3-9× at 0.5× is 13 panels; at 1× it's 7.
+        assertEquals((3..9).map { it.toDouble() }, sfpMagnificationSteps(3.0, 9.0))
+        for (r in Ballistics.RETICLE_PRESETS.filter { it.sfpMagnification > 0.0 }) {
+            val steps = sfpMagnificationSteps(r.sfpMinMagnification, r.sfpMagnification)
+            assertTrue("${r.name}: ${steps.size} panels", steps.size in 2..SFP_PAGE_MAX_PANELS)
+            assertEquals(r.sfpMinMagnification, steps.first(), 1e-9)
+            assertEquals(r.sfpMagnification, steps.last(), 1e-9)
+        }
+    }
+
+    @Test
+    fun rangeColorsDifferWithinEveryViewAndStayFixedAcrossViews() {
+        // 50 and 750 yd share the second view, so they must not share a color even though
+        // there are more ranges overall than palette colors.
+        val views = listOf(
+            setOf(50, 300, 400, 550, 700), setOf(50, 750), setOf(50, 600),
+            setOf(50, 550, 800), setOf(50, 500, 700), setOf(50, 450, 650, 800),
+            setOf(50, 300, 400, 500, 600, 650, 700, 750, 800)
+        )
+        val c = rangeColorIndices(views)
+        for (v in views) assertEquals("colors repeat within $v: $c", v.size, v.map { c.getValue(it) }.toSet().size)
+    }
+
+    @Test
     fun sfpReticlesDeclareCalibratedMagnificationAndOthersDoNot() {
         for (r in Ballistics.RETICLE_PRESETS) {
             if (r.name.contains("SFP")) {
                 assertTrue("${r.name}: SFP reticle needs sfpMagnification > 0",
                     r.sfpMagnification > 0.0)
+                assertTrue("${r.name}: SFP reticle needs 0 < sfpMinMagnification < sfpMagnification",
+                    r.sfpMinMagnification > 0.0 && r.sfpMinMagnification < r.sfpMagnification)
             } else {
                 assertEquals("${r.name}: non-SFP reticle must not set sfpMagnification",
                     0.0, r.sfpMagnification, 1e-9)
+                assertEquals("${r.name}: non-SFP reticle must not set sfpMinMagnification",
+                    0.0, r.sfpMinMagnification, 1e-9)
             }
             assertTrue("${r.name}: vertExtent must be positive", r.vertExtent > 0.0)
         }

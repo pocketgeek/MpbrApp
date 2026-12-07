@@ -43,6 +43,7 @@ class SessionsJsonTest {
         assertEquals("0", s.headwind)
         assertEquals("", s.dopeNotes)
         assertEquals("", s.currentMag)
+        assertEquals("", s.customName)
         assertEquals(false, s.targetDistEnabled)
         assertEquals("100", s.targetDistYards)
         assertEquals(false, s.targetOnlyCallout)
@@ -50,9 +51,11 @@ class SessionsJsonTest {
 
     @Test
     fun roundTripsAndOmitsNullNames() {
-        val custom = full.copy(name = "Custom — 11/22", presetName = null, reticleName = null)
+        val custom = full.copy(name = "Custom — 11/22", presetName = null, reticleName = null, customName = "Hand load 168 SMK")
         val json = sessionsToJson(listOf(full, custom))
         assertEquals(listOf(full, custom), sessionsFromJson(json))
+        val first = json.substring(0, json.indexOf("Custom"))
+        assertEquals(false, "customName" in first, json)   // empty name omitted, like older saves
         val second = json.substring(json.indexOf("Custom"))
         assertEquals(false, "presetName" in second, json)
         assertEquals(false, "reticleName" in second, json)
@@ -69,9 +72,9 @@ class SessionsJsonTest {
             var stored: String? = null
             override fun readSessionsJson() = stored
             override fun writeSessionsJson(json: String) { stored = json }
-            override fun saveChart(chart: androidx.compose.ui.graphics.ImageBitmap, ammoLabel: String, onResult: (String) -> Unit) = Unit
-            override fun shareChart(chart: androidx.compose.ui.graphics.ImageBitmap, ammoLabel: String, onResult: (String) -> Unit) = Unit
-            override fun printChart(chart: androidx.compose.ui.graphics.ImageBitmap, jobName: String) = Unit
+            override fun saveChart(charts: List<androidx.compose.ui.graphics.ImageBitmap>, ammoLabel: String, onResult: (String) -> Unit) = Unit
+            override fun shareChart(charts: List<androidx.compose.ui.graphics.ImageBitmap>, ammoLabel: String, onResult: (String) -> Unit) = Unit
+            override fun printChart(charts: List<androidx.compose.ui.graphics.ImageBitmap>, jobName: String) = Unit
             override fun playGunshot() = Unit
             override fun showMessage(text: String) = true
         }
@@ -94,5 +97,6 @@ class SessionsJsonTest {
         assertEquals("Custom — 03/07", buildSessionName(null, t))
         assertEquals("2026-03-07", t.isoDate())
         assertEquals("DOPE_M80_147gr_FMJ_20260307_090502.jpg", dopeChartFileName("M80 147gr FMJ", t))
+        assertEquals("DOPE_M80_147gr_FMJ_20260307_090502_p2.jpg", dopeChartFileName("M80 147gr FMJ", t, page = 2))
     }
 }

@@ -18,8 +18,8 @@ android {
         applicationId = "us.pgnet.mpbr"
         minSdk = 24
         targetSdk = 37
-        versionCode = 124
-        versionName = "2.24"
+        versionCode = 126
+        versionName = "2.26"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -67,7 +67,6 @@ dependencies {
     implementation("androidx.core:core-ktx:1.18.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
     implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("androidx.print:print:1.1.0")
 
     // RenderDumpTest: renders reticles/DOPE charts to PNGs on a device for pixel diffs.
     androidTestImplementation("androidx.test.ext:junit:1.3.0")

@@ -110,6 +110,10 @@ class SkiaChartCanvas(private val canvas: Canvas) : ChartCanvas {
         canvas.restoreToCount(saveCount)
     }
 
+    override fun translate(dx: Float, dy: Float) {
+        canvas.translate(dx, dy)
+    }
+
     private companion object {
         val regularFace: Typeface by lazy { systemFace(FontStyle.NORMAL) }
         val boldFace: Typeface by lazy { systemFace(FontStyle.BOLD) }

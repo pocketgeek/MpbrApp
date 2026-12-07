@@ -73,5 +73,14 @@ class IosRenderDumpTest {
             notes = "Zeroed 2026-11-30 at 100 yd off a bench with a bipod and rear bag, 5-shot group 0.9 MOA\nTurret: 2 clicks up", metricMode = true, headwindMph = -15.0, magFactor = 0.5)}) 
         save("dope_overflow_all_cols", renderToPng { renderDopeChart(it, date, m80(12.0, 15.0, 1000), "400 Legend 300gr Super Suppressed (subsonic)", 12345.0, 100.0, 100.0, 12.0, 10.0,
             showEnergy = true, showDrift = true) })
+        // AR-BDC3 zoomed out to the manual's framing (ranging ladder and edge posts in view),
+        // for comparing against Vortex manual M-00281-0 p.2.
+        val arBdc3 = Ballistics.RETICLE_PRESETS.first { it.style == Ballistics.ReticleStyle.AR_BDC3 }
+        save("reticle_ar_bdc3_full_view", renderToPng { renderReticle(it, calm, arBdc3.copy(vertExtent = 42.0)) })
+        // SFP holdovers-by-magnification page, for every SFP reticle (calm and windy).
+        Ballistics.RETICLE_PRESETS.filter { it.sfpMagnification > 0.0 }.forEachIndexed { i, r ->
+            save("sfp_mags_${i}_calm", renderToPng { renderSfpMagnificationPage(it, date, calm, r, "M80 147gr FMJ") })
+            save("sfp_mags_${i}_windy", renderToPng { renderSfpMagnificationPage(it, date, windy, r, "M80 147gr FMJ, 10 mph crosswind") })
+        }
     }
 }

@@ -1,7 +1,7 @@
 package com.example.mpbr
 
 import android.Manifest
-import android.app.Activity
+import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -12,6 +12,7 @@ import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Build
 import android.os.Bundle
+import android.print.PrintManager
 import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -27,14 +28,13 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
-import androidx.print.PrintHelper
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Android host for the shared UI (MpbrApp in shared/commonMain). Everything here is
  * the Android side of [MpbrPlatform]: SharedPreferences sessions, MediaStore save,
- * FileProvider share, PrintHelper print, AudioTrack sound, Toast messages.
+ * FileProvider share, PrintManager print (BitmapPagesPrintAdapter), AudioTrack sound, Toast messages.
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -72,10 +72,17 @@ private class AndroidPlatform(
 
     override fun writeSessionsJson(json: String) = prefs.edit { putString("sessions", json) }
 
-    override fun saveChart(chart: ImageBitmap, ammoLabel: String, onResult: (message: String) -> Unit) {
+    override fun saveChart(charts: List<ImageBitmap>, ammoLabel: String, onResult: (message: String) -> Unit) {
         fun doSave() {
-            val ok = saveDopeChart(context, chart.asAndroidBitmap(), ammoLabel)
-            onResult(if (ok) "Saved to Pictures/MPBR DOPE Charts" else "Save failed")
+            val now = nowLocal()
+            val ok = charts.withIndex().all { (i, chart) ->
+                saveDopeChart(context, chart.asAndroidBitmap(), dopeChartFileName(ammoLabel, now, i + 1))
+            }
+            onResult(when {
+                !ok -> "Save failed"
+                charts.size > 1 -> "Saved ${charts.size} pages to Pictures/MPBR DOPE Charts"
+                else -> "Saved to Pictures/MPBR DOPE Charts"
+            })
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
             context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
@@ -87,14 +94,15 @@ private class AndroidPlatform(
         }
     }
 
-    override fun shareChart(chart: ImageBitmap, ammoLabel: String, onResult: (message: String) -> Unit) {
-        if (!shareDopeChart(context, chart.asAndroidBitmap(), ammoLabel)) onResult("Share failed")
+    override fun shareChart(charts: List<ImageBitmap>, ammoLabel: String, onResult: (message: String) -> Unit) {
+        if (!shareDopeChart(context, charts.map { it.asAndroidBitmap() }, ammoLabel)) onResult("Share failed")
     }
 
-    override fun printChart(chart: ImageBitmap, jobName: String) {
-        PrintHelper(context as Activity).apply {
-            scaleMode = PrintHelper.SCALE_MODE_FIT
-        }.printBitmap(jobName, chart.asAndroidBitmap())
+    override fun printChart(charts: List<ImageBitmap>, jobName: String) {
+        // Always our own adapter, not PrintHelper: PrintHelper only prints one bitmap and
+        // labels every job a photo, which print services (e.g. Mopria) print single-sided.
+        context.getSystemService(PrintManager::class.java)
+            .print(jobName, BitmapPagesPrintAdapter(context, charts.map { it.asAndroidBitmap() }, jobName), null)
     }
 
     override fun playGunshot() {
@@ -130,9 +138,8 @@ private class AndroidPlatform(
     }
 }
 
-/** Saves [bmp] as a JPEG to Pictures/MPBR DOPE Charts via MediaStore. Returns true on success. */
-private fun saveDopeChart(context: Context, bmp: Bitmap, ammoLabel: String): Boolean {
-    val name = dopeChartFileName(ammoLabel)
+/** Saves [bmp] as JPEG [name] in Pictures/MPBR DOPE Charts via MediaStore. Returns true on success. */
+private fun saveDopeChart(context: Context, bmp: Bitmap, name: String): Boolean {
     return try {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, name)
@@ -156,22 +163,31 @@ private fun saveDopeChart(context: Context, bmp: Bitmap, ammoLabel: String): Boo
 }
 
 /**
- * Writes [bmp] as a JPEG into the app cache and opens the system share sheet.
+ * Writes [bitmaps] (the chart's pages) as JPEGs into the app cache and opens the system share sheet.
  * The file is served to the receiving app through the FileProvider declared in
  * the manifest (authority "<applicationId>.fileprovider", scope: cache/shared_charts
  * per res/xml/file_paths.xml). Stale share files are dropped first so the cache
  * only ever holds the chart currently being shared. Returns false on failure.
  */
-private fun shareDopeChart(context: Context, bmp: Bitmap, ammoLabel: String): Boolean = try {
+private fun shareDopeChart(context: Context, bitmaps: List<Bitmap>, ammoLabel: String): Boolean = try {
     val dir = File(context.cacheDir, "shared_charts")
     dir.mkdirs()
     dir.listFiles()?.forEach { it.delete() }
-    val file = File(dir, dopeChartFileName(ammoLabel))
-    file.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it) }
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-    val send = Intent(Intent.ACTION_SEND).apply {
+    val now = nowLocal()
+    val uris = bitmaps.mapIndexed { i, bmp ->
+        val file = File(dir, dopeChartFileName(ammoLabel, now, i + 1))
+        file.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    }
+    val send = if (uris.size == 1) Intent(Intent.ACTION_SEND).apply {
         type = "image/jpeg"
-        putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(Intent.EXTRA_STREAM, uris.single())
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    } else Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+        type = "image/jpeg"
+        putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+        // The read grant reaches every URI only through ClipData.
+        clipData = ClipData.newRawUri(null, uris.first()).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     context.startActivity(Intent.createChooser(send, "Share DOPE Chart"))

@@ -85,6 +85,8 @@ interface ChartCanvas {
     fun save(): Int
     fun clipPath(path: ChartPath)
     fun restoreToCount(saveCount: Int)
+    /** Shifts the origin, until the matching [restoreToCount]. */
+    fun translate(dx: Float, dy: Float)
 }
 
 /** Same contract as androidx.core.graphics.withClip(Path). */

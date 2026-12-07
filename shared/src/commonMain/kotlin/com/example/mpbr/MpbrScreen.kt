@@ -30,6 +30,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -62,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
@@ -102,6 +104,9 @@ fun MpbrApp(platform: MpbrPlatform) {
     }
 }
 
+/** What a Custom load is called when the user leaves Load Name blank. */
+const val DEFAULT_CUSTOM_NAME = "Bubba's Pissin' Hot Loads"
+
 @Composable
 fun MpbrScreen(platform: MpbrPlatform) {
     val defaultPreset = Ballistics.PRESETS.firstOrNull { it.name.startsWith("M80") }
@@ -122,6 +127,9 @@ fun MpbrScreen(platform: MpbrPlatform) {
     val selectedPreset = remember(selectedPresetName) {
         Ballistics.PRESETS.find { it.name == selectedPresetName }
     }
+    // Name typed for a Custom load; labels the DOPE chart, session and file names.
+    // Left blank, a Custom load is called DEFAULT_CUSTOM_NAME.
+    var customName by rememberSaveable { mutableStateOf("") }
 
     // Atmospheric inputs (defaults = Parma, Idaho conditions)
     var altitude     by rememberSaveable { mutableStateOf("2231") }
@@ -208,12 +216,12 @@ fun MpbrScreen(platform: MpbrPlatform) {
     fun fromMetricInt(s: String, convert: (Double) -> Double): String =
         if (metricMode) s.toDoubleOrNull()?.let { convert(it).roundToInt().toString() } ?: s else s
 
-    // When the user types in a field, we want the dropdown label to flip to "Custom"
-    // so it doesn't lie about what's loaded. These wrap the raw setters.
-    fun userEdit(setter: (String) -> Unit, value: String) {
-        setter(value)
-        selectedPresetName = ""
-    }
+    // The load's display name: the preset's, or the user's own name for a Custom load.
+    // Reads the state vars directly (not the derived selectedPreset), so it's current
+    // even when called right after the selection changes, e.g. from applySession().
+    fun ammoName(): String =
+        Ballistics.PRESETS.find { it.name == selectedPresetName }?.name
+            ?: customName.trim().ifEmpty { DEFAULT_CUSTOM_NAME }
 
     fun applyPreset(p: Ballistics.AmmoPreset) {
         selectedPresetName = p.name
@@ -234,6 +242,7 @@ fun MpbrScreen(platform: MpbrPlatform) {
         vitalZone    = vitalZone,
         dragModel    = dragModel.name,
         presetName   = selectedPreset?.name,
+        customName   = customName,
         altitude     = altitude,
         temperature  = temperature,
         humidity     = humidity,
@@ -285,7 +294,7 @@ fun MpbrScreen(platform: MpbrPlatform) {
         // Capture click-time values the coroutine needs; the button is disabled
         // while calculating, but capturing keeps the snapshot honest regardless.
         val model     = dragModel
-        val ammoLabel = selectedPreset?.name ?: "Custom"
+        val ammoLabel = ammoName()
         calculating = true
         scope.launch {
             try {
@@ -337,6 +346,7 @@ fun MpbrScreen(platform: MpbrPlatform) {
         vitalZone       = s.vitalZone
         dragModel       = if (s.dragModel == "G7") Ballistics.DragModel.G7 else Ballistics.DragModel.G1
         selectedPresetName = s.presetName ?: ""
+        customName      = s.customName
         altitude        = s.altitude
         temperature     = s.temperature
         humidity        = s.humidity
@@ -397,7 +407,7 @@ fun MpbrScreen(platform: MpbrPlatform) {
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = {
-                    saveDialogName = buildSessionName(selectedPreset?.name)
+                    saveDialogName = buildSessionName(ammoName())
                     showSaveDialog.value = true
                 }) {
                     Icon(MpbrIcons.Save, contentDescription = "Save session")
@@ -416,6 +426,16 @@ fun MpbrScreen(platform: MpbrPlatform) {
                     if (picked == null) selectedPresetName = "" else applyPreset(picked)
                 }
             )
+            if (selectedPreset == null) {
+                OutlinedTextField(
+                    value         = customName,
+                    onValueChange = { customName = it },
+                    label         = { Text("Load Name") },
+                    placeholder   = { Text(DEFAULT_CUSTOM_NAME) },
+                    singleLine    = true,
+                    modifier      = Modifier.fillMaxWidth()
+                )
+            }
 
             // ---- Drag model selector ----
             SectionLabel("Drag Model")
@@ -472,23 +492,37 @@ fun MpbrScreen(platform: MpbrPlatform) {
 
             // ---- Bullet & sight ----
             SectionLabel("Bullet & Sight")
-            NumberField(
+            // Editing these keeps the selected load; each field's Default button
+            // lights up once its value differs from the load's and restores it.
+            val preset = selectedPreset
+            DefaultableField(
                 if (metricMode) "Muzzle Velocity (m/s)" else "Muzzle Velocity (fps)",
                 toMetric(muzzleVel) { it * Units.FT_TO_M },
-                Modifier.fillMaxWidth()
-            ) { v -> userEdit({ muzzleVel = it }, fromMetric(v) { it / Units.FT_TO_M }) }
-            NumberField("Ballistic Coefficient", bc, Modifier.fillMaxWidth()) { v -> userEdit({ bc = it }, v) }
-            NumberField("Bullet Weight (gr)",    bulletWeight, Modifier.fillMaxWidth()) { v -> userEdit({ bulletWeight = it }, v) }
-            NumberField(
+                presetValue = preset?.muzzleVelocityFps, current = muzzleVel,
+                onDefault = { muzzleVel = formatNum(preset!!.muzzleVelocityFps) }
+            ) { v -> muzzleVel = fromMetric(v) { it / Units.FT_TO_M } }
+            DefaultableField(
+                "Ballistic Coefficient", bc,
+                presetValue = preset?.ballisticCoeff, current = bc,
+                onDefault = { bc = "%.3f".fmt(preset!!.ballisticCoeff) }
+            ) { v -> bc = v }
+            DefaultableField(
+                "Bullet Weight (gr)", bulletWeight,
+                presetValue = preset?.bulletWeightGr, current = bulletWeight,
+                onDefault = { bulletWeight = formatNum(preset!!.bulletWeightGr) }
+            ) { v -> bulletWeight = v }
+            DefaultableField(
                 if (metricMode) "Sight Height over Bore (mm)" else "Sight Height over Bore (in)",
                 toMetric(sightHeight) { it * Units.IN_TO_MM },
-                Modifier.fillMaxWidth()
-            ) { v -> userEdit({ sightHeight = it }, fromMetric(v) { it / Units.IN_TO_MM }) }
-            NumberField(
+                presetValue = preset?.sightHeightIn, current = sightHeight,
+                onDefault = { sightHeight = "%.2f".fmt(preset!!.sightHeightIn) }
+            ) { v -> sightHeight = fromMetric(v) { it / Units.IN_TO_MM } }
+            DefaultableField(
                 if (metricMode) "Vital Zone Diameter (cm)" else "Vital Zone Diameter (in)",
                 toMetric(vitalZone) { it * Units.IN_TO_CM },
-                Modifier.fillMaxWidth()
-            ) { v -> userEdit({ vitalZone = it }, fromMetric(v) { it / Units.IN_TO_CM }) }
+                presetValue = preset?.vitalZoneIn, current = vitalZone,
+                onDefault = { vitalZone = "%.1f".fmt(preset!!.vitalZoneIn) }
+            ) { v -> vitalZone = fromMetric(v) { it / Units.IN_TO_CM } }
 
             // ---- Atmosphere ----
             SectionLabel("Atmosphere")
@@ -643,8 +677,9 @@ fun MpbrScreen(platform: MpbrPlatform) {
                 // snapshotted at Calculate time (title/notes/reticle stay live —
                 // they're presentation choices, not trajectory inputs).
                 val ins = calcInputs
-                val chartLabel = ins?.ammoLabel ?: (selectedPreset?.name ?: "Custom")
-                fun buildChart(): ImageBitmap = renderImage { newCanvas -> renderDopeChart(
+                val chartLabel = ins?.ammoLabel ?: ammoName()
+                // Page 1 is the DOPE card; SFP reticles add a holdovers-by-magnification page.
+                fun buildChart(): List<ImageBitmap> = listOfNotNull(renderImage { newCanvas -> renderDopeChart(
                     newCanvas, nowLocal().isoDate(),
                     r, chartLabel,
                     ins?.altitudeFt   ?: 0.0,
@@ -660,7 +695,14 @@ fun MpbrScreen(platform: MpbrPlatform) {
                     dopeNotes,
                     magFactor,
                     headwindMph = ins?.headwindMph ?: 0.0
-                ) }
+                ) }, selectedReticle?.takeIf { it.sfpMagnification > 0.0 && it.sfpMinMagnification > 0.0 }?.let { ret ->
+                    renderImage { newCanvas ->
+                        // Same range colors as page 1 and the on-screen card, which default to
+                        // dopeChartRangeColors at the current magnification.
+                        renderSfpMagnificationPage(newCanvas, nowLocal().isoDate(), r, ret, chartLabel,
+                            rangeColors = dopeChartRangeColors(r, ret, magFactor))
+                    }
+                })
 
                 Button(
                     onClick  = { platform.saveChart(buildChart(), chartLabel) { showMessage(it) } },
@@ -1032,6 +1074,38 @@ private fun NumberField(
         keyboardOptions = KeyboardOptions(keyboardType = if (intOnly) KeyboardType.Number else KeyboardType.Decimal),
         modifier        = modifier
     )
+}
+
+/**
+ * A [NumberField] with a "Default" button beside it, for inputs a preset fills in.
+ * [presetValue] is the selected preset's value (null = Custom: no button); [current]
+ * is the stored (imperial) text. The button is enabled only while they differ.
+ */
+@Composable
+private fun DefaultableField(
+    label: String,
+    value: String,
+    presetValue: Double?,
+    current: String,
+    onDefault: () -> Unit,
+    onChange: (String) -> Unit
+) {
+    Row(
+        modifier              = Modifier.fillMaxWidth(),
+        verticalAlignment     = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        NumberField(label, value, Modifier.weight(1f), onChange = onChange)
+        if (presetValue != null) {
+            val v = current.toDoubleOrNull()
+            val changed = v == null || abs(v - presetValue) > 1e-9 * maxOf(1.0, abs(presetValue))
+            FilledTonalButton(
+                onClick  = onDefault,
+                enabled  = changed,
+                modifier = Modifier.padding(top = 8.dp)   // line up with the field box below its label
+            ) { Text("Default") }
+        }
+    }
 }
 
 @Composable

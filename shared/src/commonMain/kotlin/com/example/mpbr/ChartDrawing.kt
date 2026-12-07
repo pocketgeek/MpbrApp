@@ -41,6 +41,131 @@ private const val PA_CQB_M5_BAR_THICK    = 1.0f    // ranging bar thickness
 // Ranging bars: depth below the chevron tip to half-width (18" at 300/400/500 yd; base bar = 300 yd width).
 private val PA_CQB_M5_BARS = listOf(20.0f to 2.865f, 25.57f to 2.149f, 28.91f to 1.719f, 42.28f to 2.865f)
 
+// Vortex AR-BDC3 (Strike Eagle 1-8×24, MOA at 8×) — measured from the vector artwork in
+// Vortex reticle manual M-00281-0 p.2 at 1200 dpi. Scale: the four dot rows sit at the
+// manual's 5.56 drop-table holds (2.39/5.61/9.55/14.64 MOA) to within 0.3% at 37.33 px/MOA.
+private const val AR_BDC3_BAND           = 1.26f   // horseshoe band thickness (7.77 → 9.03 MOA)
+private const val AR_BDC3_LINE           = 0.24f   // stadia, hash and ranging-bar thickness
+private const val AR_BDC3_STADIA_TOP     = 2.29f   // vertical stadia starts at the 300 yd hash (open center)
+private const val AR_BDC3_STADIA_BOTTOM  = 17.29f
+private val AR_BDC3_HASH_HW  = listOf(1.41f, 1.06f, 0.85f, 0.70f)          // per holdoverMarks row
+private val AR_BDC3_TICKS    = listOf(3.91f, 7.44f, 11.86f, 17.17f)        // short ticks between rows
+private const val AR_BDC3_TICK_HW        = 0.37f
+// 5/10/15 mph full-value wind dots per row, MOA each side (the 300 yd row has 10 and 15 only).
+private val AR_BDC3_WIND_DOTS = listOf(
+    listOf(3.31f, 5.02f), listOf(2.41f, 4.82f, 7.13f), listOf(3.21f, 6.43f, 9.64f), listOf(4.12f, 8.14f, 12.35f)
+)
+private val AR_BDC3_ROW_LABELS = listOf(null, "4" to 9.30f, "5" to 11.80f, "6" to 14.67f)  // label, x MOA
+// Ranging ladder above center: (bar center MOA above center, half-width, label, label x).
+// Bar widths are an 18" shoulder at 300/400/500/600 yd.
+private val AR_BDC3_RANGE_BARS = listOf(
+    Triple(36.86f, 2.855f, "3" to 4.45f), Triple(33.65f, 2.10f, "4" to -3.57f),
+    Triple(31.74f, 1.70f, "5" to 3.27f), Triple(30.43f, 1.405f, "6" to -2.87f)
+)
+private const val AR_BDC3_DASH           = 24.12f  // short bar above center, half-width 1 MOA
+private const val AR_BDC3_POST_TIP       = 32.7f   // left/right/bottom tapered posts start here
+private const val AR_BDC3_POST_SLOPE     = 0.0775f // post half-height gained per MOA outward
+
+// Range-callout palette. Colors are assigned per range across the whole printout (see
+// dopeChartRangeColors), so a range is the same color on every panel and page.
+// Tableau 10 hues (designed to stay distinguishable from each other), darkened where needed
+// so the callout text reads on white paper.
+private val CALLOUT_COLORS = intArrayOf(
+    ChartColor.rgb(214,  39,  40),   // red
+    ChartColor.rgb( 31, 119, 180),   // blue
+    ChartColor.rgb( 44, 150,  44),   // green
+    ChartColor.rgb(230, 110,   0),   // orange
+    ChartColor.rgb(148, 103, 189),   // purple
+    ChartColor.rgb(140,  86,  75),   // brown
+    ChartColor.rgb(200,  60, 150),   // pink
+    ChartColor.rgb(  0, 150, 170),   // cyan
+    ChartColor.rgb(140, 140,   0),   // olive
+    ChartColor.rgb(100, 100, 100)    // gray
+)
+
+// Reticle-section geometry of each place a reticle is drawn (section height, line scale,
+// base text size). Shared with dopeChartRangeColors, which must see the same callouts.
+private class ReticleGeometry(val sectionH: Int, val s: Int, val bsz: Float) { val r get() = (sectionH * 0.40f).toInt() }
+private val SCREEN_RETICLE = ReticleGeometry(560, 2, 24f)   // renderReticle (on-screen card)
+private val DOPE_RETICLE   = ReticleGeometry(640, 3, 36f)   // renderDopeChart page 1
+private val SFP_PANEL      = ReticleGeometry(260, 2, 24f)   // renderSfpMagnificationPage panels
+
+/**
+ * The trajectory rows that get a callout dot: inside the scope circle (2D, at the
+ * [magFactor]-scaled position) and at least one label height below the previous one.
+ * Returns each row with its pixel offset from the reticle center.
+ */
+private fun visibleCallouts(
+    result: Ballistics.MpbrResult, reticle: Ballistics.ReticlePreset, g: ReticleGeometry,
+    magFactor: Double, targetOnlyRow: Ballistics.TrajectoryRow? = null
+): List<Triple<Ballistics.TrajectoryRow, Float, Float>> {
+    val r = g.r
+    val ppu = r / reticle.vertExtent.toFloat()
+    val margin = r - g.s * 4f
+    var lastDy = Float.NEGATIVE_INFINITY
+    val out = mutableListOf<Triple<Ballistics.TrajectoryRow, Float, Float>>()
+    for (row in targetOnlyRow?.let { listOf(it) } ?: result.trajectoryTable) {
+        val hold  = if (reticle.unit == Ballistics.ReticleUnit.MIL) row.holdoverMil else row.holdoverMoa
+        val drift = if (reticle.unit == Ballistics.ReticleUnit.MIL) row.driftMil    else row.driftMoa
+        // magFactor maps the actual holdover/drift onto the fixed-size etched reticle: below
+        // the SFP calibrated magnification a physical mark subtends more real-world angle, so
+        // a given true value lands closer to center. Labels still show the true value.
+        val dx = (drift * magFactor).toFloat() * ppu
+        val dy = (hold  * magFactor).toFloat() * ppu
+        if (dx * dx + dy * dy > margin * margin) continue
+        if (abs(dy - lastDy) < g.bsz * 0.82f) continue
+        out += Triple(row, dx, dy)
+        lastDy = dy
+    }
+    return out
+}
+
+/**
+ * One color per range such that ranges sharing any of [views] (the sets of ranges drawn
+ * together in one reticle) never share a color. Greedy in range order: each range takes the
+ * least-used color no co-displayed range has (or, if that ever clashes, the first free one).
+ */
+internal fun rangeColorIndices(views: List<Set<Int>>): Map<Int, Int> {
+    fun assign(spread: Boolean): Map<Int, Int> {
+        val out = mutableMapOf<Int, Int>()
+        for (yd in views.flatten().distinct().sorted()) {
+            val taken = views.filter { yd in it }.flatten().mapNotNull { out[it] }.toSet()
+            val free = (0 until CALLOUT_COLORS.size).filter { it !in taken }
+            val uses = out.values.groupingBy { it }.eachCount()
+            out[yd] = (if (spread) free.minByOrNull { uses[it] ?: 0 } else free.firstOrNull())
+                ?: (out.size % CALLOUT_COLORS.size)
+        }
+        return out
+    }
+    fun clashes(m: Map<Int, Int>) = views.count { v -> v.map { m.getValue(it) }.toSet().size < v.size }
+    // Prefer spreading colors (least-used first, so a color repeats on the printout only once
+    // all 10 are in use); fall back to first-fit when spreading would put a color twice in a view.
+    val spread = assign(spread = true)
+    if (clashes(spread) == 0) return spread
+    val firstFit = assign(spread = false)
+    return if (clashes(firstFit) < clashes(spread)) firstFit else spread
+}
+
+private fun rangeColorMap(views: List<Set<Int>>): Map<Int, Int> =
+    rangeColorIndices(views).mapValues { CALLOUT_COLORS[it.value] }
+
+/**
+ * Callout color for every range that gets a dot anywhere this load + reticle is drawn: the
+ * on-screen card and DOPE card at [magFactor], plus every panel of the SFP magnification
+ * page. Ranges drawn in the same reticle always get different colors (see
+ * [rangeColorIndices]). Pass the same map to every renderer so a range keeps its color.
+ */
+fun dopeChartRangeColors(
+    result: Ballistics.MpbrResult, reticle: Ballistics.ReticlePreset, magFactor: Double = 1.0
+): Map<Int, Int> {
+    fun view(g: ReticleGeometry, mf: Double) = visibleCallouts(result, reticle, g, mf).map { it.first.rangeYards }.toSet()
+    val views = mutableListOf(view(SCREEN_RETICLE, magFactor), view(DOPE_RETICLE, magFactor))
+    if (reticle.sfpMagnification > 0.0 && reticle.sfpMinMagnification > 0.0)
+        for (mag in sfpMagnificationSteps(reticle.sfpMinMagnification, reticle.sfpMagnification))
+            views += view(SFP_PANEL, mag / reticle.sfpMagnification)
+    return rangeColorMap(views)
+}
+
 private data class ReticleCallout(val x: Float, val y: Float, val color: Int, val label: String)
 
 /**
@@ -57,7 +182,9 @@ private fun drawReticleSection(
     bsz: Float,
     s: Int,
     targetOnlyRow: Ballistics.TrajectoryRow? = null,
-    magFactor: Double = 1.0
+    magFactor: Double = 1.0,
+    showName: Boolean = true,
+    rangeColors: Map<Int, Int>? = null
 ) {
     val r   = (sectionH * 0.40f).toInt()
     val cx  = w * 0.26f
@@ -106,14 +233,14 @@ private fun drawReticleSection(
         val circleR = reticle.majorSpacing.toFloat() * ppu
         val oval    = ChartRect(cx - circleR, cy - circleR, cx + circleR, cy + circleR)
         val pArc    = ChartPaint().apply {
-            style = PaintStyle.STROKE; color = ChartColor.BLACK; strokeWidth = s * 2.5f
+            style = PaintStyle.STROKE; color = ChartColor.BLACK
+            strokeWidth = (AR_BDC3_BAND * ppu).coerceAtLeast(s * 1.5f)
         }
-        // Top arc: 120° centered at 12 o'clock (270° in Android canvas)
-        cv.drawArc(oval, 210f, 120f, false, pArc)
-        // Right hook: ~35° at 3 o'clock area
-        cv.drawArc(oval, 345f,  35f, false, pArc)
-        // Left hook: ~35° at 9 o'clock area
-        cv.drawArc(oval, 160f,  35f, false, pArc)
+        // Measured at the band centerline (Android angles, 0° = 3 o'clock, clockwise):
+        // top arc ±39.8° about 12 o'clock; side arcs from 20° above to 16.9° below horizontal.
+        cv.drawArc(oval, 230.2f, 79.6f, false, pArc)
+        cv.drawArc(oval, 340.0f, 36.9f, false, pArc)
+        cv.drawArc(oval, 163.1f, 36.9f, false, pArc)
     }
 
     // DRT reticle: draw both rings outside clip for guaranteed visibility
@@ -166,50 +293,15 @@ private fun drawReticleSection(
     cv.measureText(lText, pLbl).let { if (it > lblMaxW) pLbl.textSize *= lblMaxW / it }
     val lblW = cv.measureText(lText, pLbl)
     val lblX = (cx - lblW / 2f).coerceIn(lblMargin, w - lblMargin - lblW)
-    cv.drawText(lText, lblX, sectionTop + s * 8f + bsz * 0.72f, pLbl)
+    if (showName) cv.drawText(lText, lblX, sectionTop + s * 8f + bsz * 0.72f, pLbl)
 
     // ---- pre-compute visible callouts before entering clip ----
-    // Each entry: (y position in bitmap, color, label text)
-    val calloutColors = intArrayOf(
-        ChartColor.rgb(210,  45,  45),   // red
-        ChartColor.rgb( 30, 130, 200),   // blue
-        ChartColor.rgb( 30, 160,  75),   // green
-        ChartColor.rgb(170,  55, 185),   // purple
-        ChartColor.rgb(200, 125,   0),   // amber
-        ChartColor.rgb(  0, 170, 155),   // teal
-        ChartColor.rgb(215,  85,   0),   // orange
-        ChartColor.rgb(110,  55, 200),   // indigo
-        ChartColor.rgb(  0, 150,  90),   // emerald
-        ChartColor.rgb(175,   0,  85)    // crimson
-    )
-    val callouts = mutableListOf<ReticleCallout>()
-    run {
-        val margin = (r - s * 4f)
-        var lastY  = Float.NEGATIVE_INFINITY
-        var idx    = 0
-        val rows = if (targetOnlyRow != null)
-            listOf(targetOnlyRow)
-        else
-            result.trajectoryTable
-        for (row in rows) {
-            val hold  = if (reticle.unit == Ballistics.ReticleUnit.MIL) row.holdoverMil  else row.holdoverMoa
-            val drift = if (reticle.unit == Ballistics.ReticleUnit.MIL) row.driftMil     else row.driftMoa
-            // magFactor maps the actual holdover/drift onto the fixed-size etched reticle:
-            // at anything below the SFP calibrated magnification, a physical mark subtends
-            // more real-world angle, so a given true value lands closer to center on the
-            // illustration. The label below still shows the true (unscaled) hold/drift value.
-            val x     = cx + (drift * magFactor).toFloat() * ppu
-            val y     = cy + (hold  * magFactor).toFloat() * ppu
-            // Skip if outside the scope circle
-            val dx = x - cx; val dy = y - cy
-            if (dx * dx + dy * dy > margin * margin) continue
-            if (abs(y - lastY) < bsz * 0.82f) continue
-            val unitStr = if (reticle.unit == Ballistics.ReticleUnit.MIL)
-                "%.2f mil".fmt(hold) else "%.1f MOA".fmt(hold)
-            callouts.add(ReticleCallout(x, y, calloutColors[idx % calloutColors.size], "${row.rangeYards} yd  ($unitStr)"))
-            lastY = y
-            idx++
-        }
+    val visible = visibleCallouts(result, reticle, ReticleGeometry(sectionH.toInt(), s, bsz), magFactor, targetOnlyRow)
+    val colors  = rangeColors ?: rangeColorMap(listOf(visible.map { it.first.rangeYards }.toSet()))
+    val callouts = visible.map { (row, dx, dy) ->
+        val hold = if (reticle.unit == Ballistics.ReticleUnit.MIL) row.holdoverMil else row.holdoverMoa
+        val unitStr = if (reticle.unit == Ballistics.ReticleUnit.MIL) "%.2f mil".fmt(hold) else "%.1f MOA".fmt(hold)
+        ReticleCallout(cx + dx, cy + dy, colors[row.rangeYards] ?: CALLOUT_COLORS[0], "${row.rangeYards} yd  ($unitStr)")
     }
 
     // ---- clip to circle, draw reticle + trajectory hash marks ----
@@ -469,60 +561,65 @@ private fun drawReticleSection(
             }
 
             Ballistics.ReticleStyle.AR_BDC3 -> {
-                // Horseshoe drawn outside clip; inside: center dot + BDC post + windage dot grid
-                val dotR   = (reticle.minorSpacing.toFloat() * ppu).coerceAtLeast(s * 2f)
-                val tickHW = ppu * 1.5f
-                val wDotR  = (ppu * 0.28f).coerceAtLeast(s * 1.5f)
+                // Horseshoe is drawn outside the clip (above). Inside: center dot, open center,
+                // vertical stadia with hashes from the 300 yd row down, sparse 5/10/15 mph wind
+                // dots with 4/5/6 row numbers, and — beyond the default view (vertExtent 25) —
+                // the ranging ladder, a short dash and three tapered edge posts.
                 val pFill  = ChartPaint().apply { style = PaintStyle.FILL; color = ChartColor.BLACK }
-                val pLine  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s.toFloat() }
-                val pTick  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 2f }
-                val pLbl   = ChartPaint().apply {
-                    color = ChartColor.BLACK; textSize = ppu * 2.6f
-                    bold = true; textAlign = TextAlign.LEFT
+                val lw     = (AR_BDC3_LINE * ppu).coerceAtLeast(s.toFloat())
+                val pLine  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = lw }
+                val pNum   = ChartPaint().apply {
+                    color = ChartColor.BLACK; textSize = (2.3f * ppu).coerceAtLeast(bsz * 0.45f)
+                    bold = true; textAlign = TextAlign.CENTER
                 }
-                val pLblR  = ChartPaint().apply {
-                    color = ChartColor.BLACK; textSize = ppu * 2.6f
-                    bold = true; textAlign = TextAlign.RIGHT
-                }
+                fun hLine(yMoa: Float, hw: Float) =
+                    cv.drawLine(cx - hw * ppu, cy + yMoa * ppu, cx + hw * ppu, cy + yMoa * ppu, pLine)
+                fun num(text: String, xMoa: Float, yMoa: Float) =
+                    cv.drawText(text, cx + xMoa * ppu, cy + yMoa * ppu + pNum.textSize * 0.36f, pNum)
 
-                cv.drawCircle(cx, cy, dotR, pFill)
-                cv.drawLine(cx, cy - r.toFloat(), cx, cy, ChartPaint().apply {
-                    color = ChartColor.LTGRAY; strokeWidth = s.toFloat()
-                })
-                cv.drawLine(cx, cy, cx, cy + r.toFloat(), pLine)
+                cv.drawCircle(cx, cy, (reticle.minorSpacing.toFloat() * ppu).coerceAtLeast(s * 2f), pFill)
 
-                // Windage extents (MOA) at 15 mph per range row
-                val maxWindage = listOf(5.0f, 7.2f, 9.6f, 12.2f)
-                val rangeLabels = listOf("3", "4", "5", "6")
+                // Stadia, BDC hashes and the short ticks between them.
+                cv.drawLine(cx, cy + AR_BDC3_STADIA_TOP * ppu, cx, cy + AR_BDC3_STADIA_BOTTOM * ppu, pLine)
+                reticle.holdoverMarks.forEachIndexed { idx, h -> hLine(h.toFloat(), AR_BDC3_HASH_HW.getOrElse(idx) { 0.7f }) }
+                for (t in AR_BDC3_TICKS) hLine(t, AR_BDC3_TICK_HW)
 
+                // Wind dots and row numbers.
+                val wDotR = (0.25f * ppu).coerceAtLeast(s * 1.5f)
                 reticle.holdoverMarks.forEachIndexed { idx, h ->
-                    val hy   = cy + h.toFloat() * ppu
-                    val maxW = maxWindage.getOrElse(idx) { 5.0f }
-
-                    // BDC tick on the central post
-                    cv.drawLine(cx - tickHW, hy, cx + tickHW, hy, pTick)
-
-                    // Windage dots at 1 MOA spacing out to the 15 mph extent
-                    var wMoa = 1f
-                    while (wMoa <= maxW) {
-                        val wx = wMoa * ppu
-                        cv.drawCircle(cx + wx, hy, wDotR, pFill)
-                        cv.drawCircle(cx - wx, hy, wDotR, pFill)
-                        wMoa += 1f
+                    val hy = cy + h.toFloat() * ppu
+                    for (wx in AR_BDC3_WIND_DOTS.getOrElse(idx) { emptyList() }) {
+                        cv.drawCircle(cx + wx * ppu, hy, wDotR, pFill)
+                        cv.drawCircle(cx - wx * ppu, hy, wDotR, pFill)
                     }
-
-                    // Range label at outermost dot, both sides
-                    val lx = maxW * ppu + ppu * 0.5f
-                    cv.drawText(rangeLabels.getOrElse(idx) { "" }, cx + lx, hy + pLbl.textSize * 0.35f, pLbl)
-                    cv.drawText(rangeLabels.getOrElse(idx) { "" }, cx - lx, hy + pLblR.textSize * 0.35f, pLblR)
-
-                    // 600-yd row: also label the 10 mph wind-hold position (≈8.1 MOA each side)
-                    if (idx == reticle.holdoverMarks.size - 1) {
-                        val tenX = 8.1f * ppu + ppu * 0.4f
-                        cv.drawText("10", cx + tenX, hy + pLbl.textSize * 1.1f, pLbl)
-                        cv.drawText("10", cx - tenX, hy + pLblR.textSize * 1.1f, pLblR)
+                    AR_BDC3_ROW_LABELS.getOrNull(idx)?.let { (label, lx) ->
+                        num(label, lx, h.toFloat()); num(label, -lx, h.toFloat())
                     }
                 }
+                // "10" (mph) under the 600 yd row's 10 mph dots.
+                num("10", 9.05f, 17.55f); num("10", -9.05f, 17.55f)
+
+                // Ranging ladder and dash above center.
+                cv.drawLine(cx, cy - 36.98f * ppu, cx, cy - 30.31f * ppu, pLine)
+                for ((yUp, hw, lbl) in AR_BDC3_RANGE_BARS) {
+                    hLine(-yUp, hw)
+                    num(lbl.first, lbl.second, -yUp - 0.3f)
+                }
+                hLine(-AR_BDC3_DASH, 1.0f)
+
+                // Tapered posts (left, right, bottom), tip inward, running past the scope edge.
+                val edge = r.toFloat() / ppu + 2f
+                fun post(dirX: Float, dirY: Float) {
+                    val tip = AR_BDC3_POST_TIP; if (edge <= tip) return
+                    val hwEnd = (edge - tip) * AR_BDC3_POST_SLOPE
+                    cv.drawPath(ChartPath().apply {
+                        moveTo(cx + dirX * tip * ppu, cy + dirY * tip * ppu)
+                        lineTo(cx + (dirX * edge - dirY * hwEnd) * ppu, cy + (dirY * edge - dirX * hwEnd) * ppu)
+                        lineTo(cx + (dirX * edge + dirY * hwEnd) * ppu, cy + (dirY * edge + dirX * hwEnd) * ppu)
+                        close()
+                    }, pFill)
+                }
+                post(-1f, 0f); post(1f, 0f); post(0f, 1f)
             }
 
         Ballistics.ReticleStyle.BRC -> {
@@ -1789,15 +1886,15 @@ fun renderReticle(
     result: Ballistics.MpbrResult,
     reticle: Ballistics.ReticlePreset,
     targetOnlyRow: Ballistics.TrajectoryRow? = null,
-    magFactor: Double = 1.0
+    magFactor: Double = 1.0,
+    rangeColors: Map<Int, Int>? = null
 ) {
     val w   = 1100
-    val h   = 560
-    val s   = 2
-    val bsz = 12f * s
-    val cv  = newCanvas(w, h)
+    val g   = SCREEN_RETICLE
+    val cv  = newCanvas(w, g.sectionH)
     cv.drawColor(ChartColor.WHITE)
-    drawReticleSection(cv, w, result, reticle, 0f, h.toFloat(), bsz, s, targetOnlyRow, magFactor)
+    drawReticleSection(cv, w, result, reticle, 0f, g.sectionH.toFloat(), g.bsz, g.s, targetOnlyRow, magFactor,
+        rangeColors = rangeColors ?: dopeChartRangeColors(result, reticle, magFactor))
 }
 
 /**
@@ -1862,13 +1959,14 @@ fun renderDopeChart(
     metricMode: Boolean = false,
     notes: String = "",
     magFactor: Double = 1.0,
-    headwindMph: Double = 0.0
+    headwindMph: Double = 0.0,
+    rangeColors: Map<Int, Int>? = null
 ) {
-    val s   = 3
+    val s   = DOPE_RETICLE.s
     val w   = 400 * s
     val pad = 14 * s
     val tsz = 18f * s
-    val bsz = 12f * s
+    val bsz = DOPE_RETICLE.bsz
     val lnH = (bsz + 12).toInt()
     val rwH = (bsz + 16).toInt()
 
@@ -1978,7 +2076,7 @@ fun renderDopeChart(
     val tblBody = ChartPaint().apply { color = ChartColor.BLACK; textSize = tblSize }
     val colX = colW.runningFold(pad.toFloat()) { x, cw -> x + cw }
 
-    val reticleH = if (reticle != null) 640 else 0
+    val reticleH = if (reticle != null) DOPE_RETICLE.sectionH else 0
     val headerH  = pad + tsz.toInt() + (titleLines.size - 1) * (tsz + 12).toInt() + 14 + infoLines.size * lnH + pad
     val tableH   = pad + (bsz * 0.2f).toInt() + s * 2 + s + (bsz * 0.8f).toInt() + s * 2 + rwH * rows.size + pad
     val notesH   = if (noteLines.isEmpty()) 0 else s + pad + lnH + noteLines.size * lnH + pad
@@ -2000,7 +2098,8 @@ fun renderDopeChart(
     y += s.toFloat()
 
     if (reticle != null) {
-        drawReticleSection(cv, w, result, reticle, y, reticleH.toFloat(), bsz, s, magFactor = magFactor)
+        drawReticleSection(cv, w, result, reticle, y, reticleH.toFloat(), bsz, s, magFactor = magFactor,
+            rangeColors = rangeColors ?: dopeChartRangeColors(result, reticle, magFactor))
         y += reticleH
         cv.drawRect(0f, y, w.toFloat(), y + s, pRule)
         y += s.toFloat()
@@ -2026,4 +2125,106 @@ fun renderDopeChart(
         y += lnH * 0.2f
         for (line in noteLines) { y += lnH; cv.drawText(line, pad.toFloat(), y, pBody) }
     }
+}
+
+// ---- SFP holdovers-by-magnification page ----
+
+/** Most reticle panels the magnification page holds (2 columns × 5 rows ≈ one letter page). */
+const val SFP_PAGE_MAX_PANELS = 10
+
+/**
+ * Magnifications for the SFP page: [minMag] to [maxMag] in 0.5× steps when that fits
+ * [SFP_PAGE_MAX_PANELS], otherwise the smallest wider step that does. [maxMag] (the
+ * calibrated power) is always the last entry even when it isn't on the step grid.
+ */
+fun sfpMagnificationSteps(minMag: Double, maxMag: Double): List<Double> {
+    for (step in listOf(0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 10.0)) {
+        val mags = mutableListOf<Double>()
+        var m = minMag
+        while (m < maxMag - 1e-6) { mags += m; m += step }
+        mags += maxMag
+        if (mags.size <= SFP_PAGE_MAX_PANELS) return mags
+    }
+    return listOf(minMag, maxMag)
+}
+
+/**
+ * Second DOPE chart page for SFP reticles: the reticle with this load's holdover dots at
+ * each magnification from the scope's minimum to its calibrated maximum (see
+ * [sfpMagnificationSteps]), 2 panels per row, sized so 10 panels fit a letter page.
+ * 1200 px wide like the DOPE card; [newCanvas] is called twice (1×1 to measure text,
+ * then the final size).
+ */
+fun renderSfpMagnificationPage(
+    newCanvas: (width: Int, height: Int) -> ChartCanvas,
+    dateText: String,
+    result: Ballistics.MpbrResult,
+    reticle: Ballistics.ReticlePreset,
+    ammoLabel: String,
+    rangeColors: Map<Int, Int>? = null
+) {
+    val w      = 1200
+    val pad    = 42
+    val tsz    = 54f
+    val bsz    = 36f
+    val lnH    = (bsz + 12).toInt()
+    val cols   = 2
+    val panelW = w / cols
+    val panelH = SFP_PANEL.sectionH
+    val calMag = reticle.sfpMagnification
+    val mags   = sfpMagnificationSteps(reticle.sfpMinMagnification, calMag)
+    val rows   = (mags.size + cols - 1) / cols
+    val colors = rangeColors ?: dopeChartRangeColors(result, reticle)
+
+    val pTitle = ChartPaint().apply { color = ChartColor.BLACK; textSize = tsz; bold = true }
+    val pBody  = ChartPaint().apply { color = ChartColor.BLACK; textSize = bsz }
+    val pMag   = ChartPaint().apply { color = ChartColor.BLACK; textSize = 34f; bold = true }
+    val pCal   = ChartPaint().apply { color = ChartColor.DKGRAY; textSize = 22f }
+    val pRule  = ChartPaint(antiAlias = false).apply { color = 0xFFCCCCCC.toInt() }
+
+    val maxW = (w - 2 * pad).toFloat()
+    val mcv  = newCanvas(1, 1)
+    val unit = if (reticle.unit == Ballistics.ReticleUnit.MIL) "mil" else "MOA"
+    val titleLines = wrapText("Holdovers by Magnification", maxW) { mcv.measureText(it, pTitle) }
+    val info = listOf(
+        "$ammoLabel  |  $dateText",
+        "${reticle.name}, marks calibrated at ${formatNum(calMag)}×",
+        "Dots: where to hold at each power. Labels: true holdover ($unit)."
+    ).flatMap { line -> wrapText(line, maxW) { mcv.measureText(it, pBody) } }
+
+    val headerH = pad + tsz.toInt() + (titleLines.size - 1) * (tsz + 12).toInt() + 14 + info.size * lnH + pad
+    val h = headerH + 3 + rows * panelH + pad
+
+    val cv = newCanvas(w, h)
+    cv.drawColor(ChartColor.WHITE)
+
+    var y = pad.toFloat() + tsz
+    titleLines.forEachIndexed { i, line ->
+        if (i > 0) y += (tsz + 12).toInt()
+        cv.drawText(line, pad.toFloat(), y, pTitle)
+    }
+    y += 14f
+    for (line in info) { y += lnH; cv.drawText(line, pad.toFloat(), y, pBody) }
+    y += pad
+    cv.drawRect(0f, y, w.toFloat(), y + 3, pRule)
+    val gridTop = y + 3
+
+    mags.forEachIndexed { i, mag ->
+        val px = (i % cols) * panelW.toFloat()
+        val py = gridTop + (i / cols) * panelH
+        val saved = cv.save()
+        cv.translate(px, py)
+        // bsz 24 → 19 px callout labels; s 2 → the same line weights as the on-screen reticle.
+        drawReticleSection(cv, panelW, result, reticle, 0f, panelH.toFloat(), bsz = SFP_PANEL.bsz, s = SFP_PANEL.s,
+            magFactor = mag / calMag, showName = false, rangeColors = colors)
+        cv.drawText("${formatNum(mag)}×", panelW * 0.65f, 44f, pMag)
+        if (abs(mag - calMag) < 1e-6) cv.drawText("calibrated", panelW * 0.65f, 72f, pCal)
+        cv.restoreToCount(saved)
+    }
+    // Light grid between panels.
+    for (row in 1 until rows) {
+        val ry = gridTop + row * panelH
+        cv.drawRect(0f, ry, w.toFloat(), ry + 1, pRule)
+    }
+    cv.drawRect(panelW - 0.5f, gridTop, panelW + 0.5f, gridTop + rows * panelH, pRule)
 }

@@ -82,4 +82,6 @@ class AndroidChartCanvas(private val canvas: Canvas) : ChartCanvas {
     }
 
     override fun restoreToCount(saveCount: Int) = canvas.restoreToCount(saveCount)
+
+    override fun translate(dx: Float, dy: Float) = canvas.translate(dx, dy)
 }

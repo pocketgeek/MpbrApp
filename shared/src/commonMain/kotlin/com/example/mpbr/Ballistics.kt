@@ -59,7 +59,10 @@ object Ballistics {
         // a physically fixed SFP mark subtends more real-world angle the lower you zoom, so a
         // held holdover of H units lands on the illustration at H × (currentMag / sfpMagnification)
         // — see `magFactor` in MainActivity.kt's drawReticleSection.
-        val sfpMagnification: Double = 0.0
+        val sfpMagnification: Double = 0.0,
+        // SFP reticles only: the scope's lowest magnification (its highest is normally
+        // sfpMagnification). Sets the range of the DOPE chart's holdovers-by-magnification page.
+        val sfpMinMagnification: Double = 0.0
     )
 
     val RETICLE_PRESETS: List<ReticlePreset> = listOf(
@@ -76,7 +79,8 @@ object Ballistics {
             "Burris Fullfield Plex (MOA, SFP)",
             ReticleUnit.MOA, 3.85, 0.90, 11.0,
             ReticleStyle.DUPLEX,
-            sfpMagnification = 8.0
+            sfpMagnification = 8.0,
+            sfpMinMagnification = 2.0
         ),
         // Burris Fullfield 3-12×42 SFP — Ballistic E3 reticle.
         // SFP, calibrated at 12×. Source: Burris Ballistic E3 subtension diagram.
@@ -91,7 +95,8 @@ object Ballistics {
             ReticleStyle.BALLISTIC_E3,
             holdoverMarks = listOf(1.49, 4.31, 7.18),
             postStart     = 4.0,
-            sfpMagnification = 12.0
+            sfpMagnification = 12.0,
+            sfpMinMagnification = 3.0
         ),
         // Burris RT-3 3x Prism Sight — Ballistic 3X reticle (model AR-332, fixed 3×).
         // Broken circle ("horseshoe" open at bottom: 300° arc, 60° gap)
@@ -141,7 +146,8 @@ object Ballistics {
             holdoverMarks = listOf(0.96, 1.77, 2.76),
             windageMarks  = listOf(0.75, 1.25, 1.0),
             postStart     = 5.0,
-            sfpMagnification = 6.0
+            sfpMagnification = 6.0,
+            sfpMinMagnification = 1.0
         ),
         // ── EOTech ───────────────────────────────────────────────────────────────
         // The Vudu 3-9×32 SFP ships with three reticles (EOTech sell sheet EOTKC02,
@@ -165,7 +171,8 @@ object Ballistics {
             holdoverMarks = listOf(4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0),
             windageMarks  = listOf(4.0, 6.0, 8.0, 10.0, 12.0),
             postStart     = 12.0,
-            sfpMagnification = 9.0
+            sfpMagnification = 9.0,
+            sfpMinMagnification = 3.0
         ),
         // EOTech VUDU MD6 (MOA) — 3-9×32 SFP, valid at 9×. Thin full crosshair, no
         // center dot. Sell-sheet table at 9×: 0.2 MOA lines, 1 MOA between small marks,
@@ -181,7 +188,8 @@ object Ballistics {
             ReticleUnit.MOA, 5.0, 2.5, 33.0,
             ReticleStyle.EOTECH_MD6,
             postStart = 15.0,
-            sfpMagnification = 9.0
+            sfpMagnification = 9.0,
+            sfpMinMagnification = 3.0
         ),
         // EOTech VUDU MR5 (MRAD) — the same etched reticle ships on the 4-12×36 FFP
         // (accurate at every magnification) and the 3-9×32 SFP (accurate at 9×), so
@@ -201,7 +209,8 @@ object Ballistics {
             ReticleUnit.MIL, 1.0, 0.5, 10.0,
             ReticleStyle.EOTECH_MR5_TREE,
             postStart = 8.0,
-            sfpMagnification = 9.0
+            sfpMagnification = 9.0,
+            sfpMinMagnification = 3.0
         ),
         // ── Firefield ────────────────────────────────────────────────────────────
         // Firefield RapidStrike 1-6×24 SFP (FF13070K) — "Circle Dot" reticle, valid at 6×.
@@ -227,7 +236,8 @@ object Ballistics {
             holdoverMarks = listOf(6.56, 10.13, 14.69),
             windageMarks  = listOf(2.15, 1.72, 1.43),
             postStart = 23.1,
-            sfpMagnification = 6.0
+            sfpMagnification = 6.0,
+            sfpMinMagnification = 1.0
         ),
         // Firefield RapidStrike 1-10×24 SFP (FF13075) — "CR1" reticle, valid at 10×.
         // Calibrated for 5.56/.223 55gr FMJ, 100-yd zero. Same etched design as the 1-6×24's
@@ -245,7 +255,8 @@ object Ballistics {
             holdoverMarks = listOf(6.56, 10.13, 14.69),
             windageMarks  = listOf(2.15, 1.72, 1.43),
             postStart = 23.1,
-            sfpMagnification = 10.0
+            sfpMagnification = 10.0,
+            sfpMinMagnification = 1.0
         ),
         // ── German/Czech ──────────────────────────────────────────────────────────
         // ZB26/ZB30 anti-aircraft front spider sight (German WWII issue).
@@ -317,7 +328,8 @@ object Ballistics {
             holdoverMarks = listOf(5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 35.0),
             windageMarks  = listOf(6.5, 13.0),
             postStart     = 40.0,
-            sfpMagnification = 4.0
+            sfpMagnification = 4.0,
+            sfpMinMagnification = 1.5
         ),
         // ── Primary Arms ─────────────────────────────────────────────────────────
         // Primary Arms GLx 2X Prism (PA-GLX-2XP-ACSS-5.56) — ACSS CQB-M5 5.56/.308/5.45 reticle.
@@ -356,7 +368,8 @@ object Ballistics {
             holdoverMarks = listOf(3.75, 6.50, 9.50, 14.50),
             windageMarks  = listOf(2.0, 4.0, 6.0, 8.0),
             postStart     = 10.0,
-            sfpMagnification = 4.0
+            sfpMagnification = 4.0,
+            sfpMinMagnification = 1.0
         ),
         // SIG Sauer Tango SPR 1-4×24 SFP — FL-4 reticle. SFP, valid at 4× only.
         // Main crosshair is thin; lower BDC stadia are at 2.86/3.44/4.30/5.73 MOA
@@ -375,7 +388,8 @@ object Ballistics {
             holdoverMarks = listOf(2.86, 3.44, 4.30, 5.73),
             windageMarks  = listOf(13.48),
             postStart     = 2.20,
-            sfpMagnification = 4.0
+            sfpMagnification = 4.0,
+            sfpMinMagnification = 1.0
         ),
         // SIG Sauer Tango-MSR 5-30×56 FFP — MRAD Milling 2.0 reticle. FFP, all mags.
         // Fine ladder crosshair: 0.2 MRAD minor ticks, numbered every 2 MRAD; short
@@ -475,7 +489,10 @@ object Ballistics {
             holdoverMarks = listOf(1.5, 4.5, 7.5),
             windageMarks  = listOf(2.0, 4.0, 6.0, 8.0),
             postStart     = 11.0,
-            sfpMagnification = 12.0
+            sfpMagnification = 12.0,
+            // The same Dead-Hold BDC ships on several scopes; 12× calibration matches the
+            // Diamondback/Crossfire II 4-12× models, so the magnification page spans 4–12×.
+            sfpMinMagnification = 4.0
         ),
         // Vortex Illuminated Dead-Hold 2A BDC (MOA) — Crossfire HD 1-4×24, SFP, valid at 4×.
         // A different etching from the Dead-Hold BDC above (Vortex's manual M-00397 gives
@@ -498,7 +515,8 @@ object Ballistics {
             holdoverMarks = listOf(4.6, 7.9, 11.4),
             windageMarks  = listOf(4.0, 8.0),
             postStart     = 12.0,
-            sfpMagnification = 4.0
+            sfpMagnification = 4.0,
+            sfpMinMagnification = 1.0
         ),
         // Vortex EBR-7C — Venom 5-25×56, Viper PST Gen II, Strike Eagle, Razor HD Gen II. FFP.
         // Re-verified against Vortex's official reticle manual (M-00247-0): numbered H/V
@@ -564,12 +582,22 @@ object Ballistics {
             postStart = 71.5
         ),
         // Vortex Strike Eagle 1-8×24 — AR-BDC3 horseshoe BDC. SFP, valid at 8× only.
+        // Measured from the vector artwork in Vortex reticle manual M-00281-0 (p.2, rendered
+        // at 1200 dpi); the dot rows match the manual's 5.56 drop table (7.5/23.5/50/92" at
+        // 300-600 yd = 2.39/5.61/9.55/14.64 MOA) to 0.3%, which sets the scale. The pre-v2.25
+        // drawing (dense 1-MOA dot rows, continuous vertical, no ladder/posts) was a guess.
+        // majorSpacing = horseshoe band centerline radius, minorSpacing = center dot radius,
+        // holdoverMarks = BDC hash/dot-row depths. Every other dimension (hash widths, wind
+        // dots, ranging ladder, posts) is an AR_BDC3_* constant in ChartDrawing.kt.
+        // vertExtent 25 frames the BDC; the ranging ladder (30-37 MOA up) and the edge posts
+        // (from 32.7 MOA) are drawn but sit outside that view, as through the scope at 8×.
         ReticlePreset(
             "Vortex Strike Eagle AR-BDC3 (MOA, SFP)",
-            ReticleUnit.MOA, 8.3125, 0.5, 25.0,
+            ReticleUnit.MOA, 8.40, 0.5, 25.0,
             ReticleStyle.AR_BDC3,
-            holdoverMarks = listOf(2.4, 5.6, 9.5, 14.6),
-            sfpMagnification = 8.0
+            holdoverMarks = listOf(2.41, 5.62, 9.54, 14.66),
+            sfpMagnification = 8.0,
+            sfpMinMagnification = 1.0
         ),
         // Vortex VMR-4 — Viper HD 5-25x50 FFP. CORRECTED (was previously implemented as a
         // dot-grid Christmas tree, copying the EBR-7C assumption — wrong design). The real

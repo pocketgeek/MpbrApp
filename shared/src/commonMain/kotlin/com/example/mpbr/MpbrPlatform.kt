@@ -12,14 +12,17 @@ interface MpbrPlatform {
     fun readSessionsJson(): String?
     fun writeSessionsJson(json: String)
 
-    /** Save [chart] to the photo library / gallery; may first ask for permission. */
-    fun saveChart(chart: ImageBitmap, ammoLabel: String, onResult: (message: String) -> Unit)
+    // [charts] are the DOPE chart's pages in order: the DOPE card, then (SFP reticles
+    // only) the holdovers-by-magnification page. File names come from [dopeChartFileName].
 
-    /** Open the system share sheet for [chart] as a JPEG. */
-    fun shareChart(chart: ImageBitmap, ammoLabel: String, onResult: (message: String) -> Unit)
+    /** Save each page to the photo library / gallery; may first ask for permission. */
+    fun saveChart(charts: List<ImageBitmap>, ammoLabel: String, onResult: (message: String) -> Unit)
 
-    /** Open the system print dialog for [chart], scaled to fit the page. */
-    fun printChart(chart: ImageBitmap, jobName: String)
+    /** Open the system share sheet for the pages as JPEGs. */
+    fun shareChart(charts: List<ImageBitmap>, ammoLabel: String, onResult: (message: String) -> Unit)
+
+    /** Open the system print dialog, one page per chart page, each scaled to fit. */
+    fun printChart(charts: List<ImageBitmap>, jobName: String)
 
     /** The five-tap easter egg on the "Ammunition" label. */
     fun playGunshot()
@@ -52,6 +55,6 @@ data class LocalStamp(val year: Int, val month: Int, val day: Int, val hour: Int
 
 expect fun nowLocal(): LocalStamp
 
-/** "DOPE_<label with non-alphanumerics as _>_<yyyyMMdd_HHmmss>.jpg" */
-fun dopeChartFileName(ammoLabel: String, now: LocalStamp = nowLocal()): String =
-    "DOPE_${ammoLabel.replace(Regex("[^A-Za-z0-9]"), "_")}_${now.fileStamp()}.jpg"
+/** "DOPE_<label with non-alphanumerics as _>_<yyyyMMdd_HHmmss>.jpg"; pages after the first get "_p<N>". */
+fun dopeChartFileName(ammoLabel: String, now: LocalStamp = nowLocal(), page: Int = 1): String =
+    "DOPE_${ammoLabel.replace(Regex("[^A-Za-z0-9]"), "_")}_${now.fileStamp()}${if (page > 1) "_p$page" else ""}.jpg"

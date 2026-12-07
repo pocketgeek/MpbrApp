@@ -23,11 +23,14 @@ SCOPES       = ["https://www.googleapis.com/auth/androidpublisher"]
 
 # Update this before each release (max 500 characters)
 RELEASE_NOTES = """\
-DOPE chart fits on the page (v2.24)
+Two-sided printing, SFP page (v2.26)
 
-- Long header lines, titles, ammo names and notes now wrap instead of being cut off at the edge of the exported DOPE chart
-- Table columns no longer overlap when MOA, MIL, wind and energy are all shown
-- Long reticle names above the scope picture stay fully visible
+- Printing honors double-sided: charts print as documents, not photos
+- SFP scopes: the DOPE chart adds a page with holdovers at each magnification
+- Editing load fields keeps your load; a Default button restores each value
+- Custom loads get a name for the DOPE chart
+- Range colors match across the whole chart
+- Vortex AR-BDC3 redrawn from the Vortex manual
 """
 
 def main():

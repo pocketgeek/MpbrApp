@@ -23,14 +23,11 @@ SCOPES       = ["https://www.googleapis.com/auth/androidpublisher"]
 
 # Update this before each release (max 500 characters)
 RELEASE_NOTES = """\
-Two-sided printing, SFP page (v2.26)
+Vortex EBR-7C redrawn (v2.27)
 
-- Printing honors double-sided: charts print as documents, not photos
-- SFP scopes: the DOPE chart adds a page with holdovers at each magnification
-- Editing load fields keeps your load; a Default button restores each value
-- Custom loads get a name for the DOPE chart
-- Range colors match across the whole chart
-- Vortex AR-BDC3 redrawn from the Vortex manual
+- Vortex EBR-7C (MOA and MRAD) redrawn from Vortex's reticle manuals: open center, wind-dot tree that widens in steps, correct stadia and posts
+- New: EBR-7C for the Razor HD Gen II (MOA and MRAD)
+- The existing EBR-7C presets now match the Venom and Strike Eagle 5-25x56; saved sessions keep working
 """
 
 def main():

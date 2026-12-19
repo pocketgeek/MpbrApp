@@ -518,32 +518,69 @@ object Ballistics {
             sfpMagnification = 4.0,
             sfpMinMagnification = 1.0
         ),
-        // Vortex EBR-7C — Venom 5-25×56, Viper PST Gen II, Strike Eagle, Razor HD Gen II. FFP.
-        // Re-verified against Vortex's official reticle manual (M-00247-0): numbered H/V
-        // stadia to 32 MOA, thick posts begin right after 32 (was incorrectly 26), tree
-        // rows 4→36 MOA confirmed as a genuine widening pyramid (row N spans ±N MOA), not
-        // a constant-width dotted grid — double-checked closely after nearly misreading it.
+        // Vortex EBR-7C — FFP dot-tree reticle, MOA and MRAD. Measured from the vector artwork
+        // in Vortex's own reticle manuals; every dimension lands on a round number that
+        // matches the printed subtension diagram. Center dot in an open center; left/right
+        // arms with a coarse inner scale (to 12 MOA / 4 MRAD, heavy bars under the line) and a
+        // fine outer one (0.5 MOA / 0.1 MRAD); top arm to 32 MOA / 10 MRAD, then a plain thin
+        // line; bottom arm to 36 MOA / 10 MRAD; tree rows every 4 MOA / 1 MRAD made of small
+        // wind dots every 1 MOA / 0.2 MRAD (big every 4 MOA / 1 MRAD), widening in steps to
+        // ±24 MOA / ±6 MRAD; thick bottom post from 38 MOA / 11 MRAD. All of that is fixed in
+        // drawEbr7c() (ChartDrawing.kt). The same center, vertical stadia and tree are etched
+        // on every scope checked, but the horizontal stadia and side posts differ by scope,
+        // so those come from the preset:
+        //   windageMarks[0]   end of the graduated horizontal stadia
+        //   postStart         inner end of the thick left/right posts
+        //   windageMarks[1..] thin cross ticks on those posts
+        //   holdoverMarks[0]  where the plain thin line above the top stadia begins
+        // majorSpacing = tree row spacing, minorSpacing = wind-dot pitch; vertExtent is the
+        // field of view of the manual's own diagram, which also fits the row numbers.
+        // The v2.26-and-earlier drawing (a pyramid of big dots widening every row, a ring at the
+        // center of the MRAD one, posts at 32 MOA / 7.6 MRAD) matched no manual.
+        //
+        // Venom 5-25×56 and Strike Eagle 5-25×56 — manuals M-00287-0 / M-00270-0 (MOA) and
+        // M-00286-0 / M-00271-0 (MRAD), identical to each other. These two keep the presets'
+        // original names so saved sessions still resolve.
         ReticlePreset(
             "Vortex EBR-7C (MOA, FFP)",
-            ReticleUnit.MOA, 4.0, 1.0, 40.0,
+            ReticleUnit.MOA, 4.0, 1.0, 49.0,
             ReticleStyle.VORTEX_EBR7C_MOA_TREE,
-            postStart = 32.0
+            holdoverMarks = listOf(33.5),
+            windageMarks  = listOf(26.0, 30.0, 46.0),
+            postStart     = 30.0
         ),
-        // Vortex EBR-7C MRAD — Venom 5-25×56 FFP MRAD variant. Same reticle geometry as the
-        // MOA version above, numbered/scaled in mils: major hashes every 1 mil, minor every
-        // 0.5 mil, dot-grid tree below center, thick outer posts starting near FOV edge.
-        // postStart/vertExtent converted from the MOA-model FOV geometry (26/40 MOA × 0.2909 mil/MOA).
         ReticlePreset(
             "Vortex EBR-7C (MRAD, FFP)",
-            ReticleUnit.MIL, 1.0, 0.5, 11.6,
+            ReticleUnit.MIL, 1.0, 0.2, 12.7,
             ReticleStyle.VORTEX_EBR7C_MRAD_TREE,
-            postStart = 7.6
+            holdoverMarks = listOf(10.5),
+            windageMarks  = listOf(8.0, 10.0),
+            postStart     = 9.0
         ),
-        // Vortex EBR-2C MOA — Diamondback Tactical 4-16x44 FFP. Genuinely different design
-        // from EBR-7C, not just a rescale (dedicated style per project policy): open center
-        // (.25 MOA gap, not a continuous crosshair), horizontal major ticks numbered at 2x
-        // the vertical spacing (8 MOA vs 4 MOA — EBR-7C numbers both axes the same), and
-        // thick posts on left/right/bottom only (no top post). majorSpacing = vertical
+        // Razor HD Gen II — manuals M-00247-0 (MOA) and M-00248-0 (MRAD), the ones Vortex
+        // publishes as plain "EBR-7C Reticle Manual": longer horizontal stadia, posts
+        // starting right after it.
+        ReticlePreset(
+            "Vortex EBR-7C Razor HD Gen II (MOA, FFP)",
+            ReticleUnit.MOA, 4.0, 1.0, 49.0,
+            ReticleStyle.VORTEX_EBR7C_MOA_TREE,
+            holdoverMarks = listOf(32.5),
+            windageMarks  = listOf(32.0, 48.0),
+            postStart     = 32.5
+        ),
+        ReticlePreset(
+            "Vortex EBR-7C Razor HD Gen II (MRAD, FFP)",
+            ReticleUnit.MIL, 1.0, 0.2, 12.7,
+            ReticleStyle.VORTEX_EBR7C_MRAD_TREE,
+            holdoverMarks = listOf(10.1),
+            windageMarks  = listOf(10.0),
+            postStart     = 10.1
+        ),
+        // Vortex EBR-2C MOA — Diamondback Tactical 4-16x44 FFP. Its own design, not a
+        // rescale of the EBR-7C (dedicated style per project policy): open center (.25 MOA
+        // gap), horizontal major ticks numbered at 2x the vertical spacing (8 MOA vs 4 MOA —
+        // the EBR-7C numbers both axes every 4 MOA), its own tick tiers, tree and post
+        // positions; thick posts on left/right/bottom only (no top post). majorSpacing = vertical
         // numbered-tick AND dot-tree row spacing (4 MOA, same value for both — confirmed
         // from the diagram, unlike the MRAD variant below); minorSpacing = horizontal
         // numbered-tick spacing (8 MOA); postStart = left/right half-width AND bottom-post

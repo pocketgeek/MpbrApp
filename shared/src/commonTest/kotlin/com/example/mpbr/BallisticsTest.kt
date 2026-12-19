@@ -375,6 +375,31 @@ class BallisticsTest {
     }
 
     @Test
+    fun ebr7cTreeRowsWidenInTheManualsSteps() {
+        // Row half-widths read off Vortex's EBR-7C manuals (M-00248-0 MRAD, M-00247-0 MOA).
+        // MRAD rows 1..10 pair up from the first row; MOA rows 4..36 start with a single row.
+        assertEquals(listOf(2f, 2f, 3f, 3f, 4f, 4f, 5f, 5f, 6f, 6f), (1..10).map { ebr7cRowHalfWidth(true, it) })
+        assertEquals(listOf(8f, 12f, 12f, 16f, 16f, 20f, 20f, 24f, 24f), (1..9).map { ebr7cRowHalfWidth(false, it) })
+    }
+
+    @Test
+    fun ebr7cPresetsDescribeAStadiaThatEndsBeforeItsPosts() {
+        val ebr7c = Ballistics.RETICLE_PRESETS.filter {
+            it.style == Ballistics.ReticleStyle.VORTEX_EBR7C_MRAD_TREE || it.style == Ballistics.ReticleStyle.VORTEX_EBR7C_MOA_TREE
+        }
+        assertEquals("two scopes x two units", 4, ebr7c.size)
+        for (r in ebr7c) {
+            val mil = r.unit == Ballistics.ReticleUnit.MIL
+            val stadiaEnd = r.windageMarks.first()
+            assertTrue("${r.name}: stadia must reach past the coarse inner scale", stadiaEnd > (if (mil) 4.0 else 12.0))
+            assertTrue("${r.name}: posts start after the stadia ends", r.postStart > stadiaEnd)
+            assertTrue("${r.name}: post ticks sit on the posts", r.windageMarks.drop(1).all { it >= r.postStart })
+            assertTrue("${r.name}: thin top line starts above the top stadia", r.holdoverMarks.single() > (if (mil) 10.0 else 32.0))
+            assertTrue("${r.name}: view must include the bottom post", r.vertExtent > (if (mil) 11.0 else 38.0))
+        }
+    }
+
+    @Test
     fun sfpReticlesDeclareCalibratedMagnificationAndOthersDoNot() {
         for (r in Ballistics.RETICLE_PRESETS) {
             if (r.name.contains("SFP")) {

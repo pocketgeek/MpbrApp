@@ -94,6 +94,11 @@ class RenderDumpTest {
         // for comparing against Vortex manual M-00281-0 p.2.
         val arBdc3 = Ballistics.RETICLE_PRESETS.first { it.style == Ballistics.ReticleStyle.AR_BDC3 }
         save("reticle_ar_bdc3_full_view", buildReticleBitmap(calm, arBdc3.copy(vertExtent = 42.0)))
+        // EBR-7C on a DOPE chart: the finest-detail reticle (0.1 MRAD ticks, 0.2 MRAD wind dots)
+        // at the chart's heavier line scale, for comparing against Vortex manual M-00286-0.
+        val ebr7c = Ballistics.RETICLE_PRESETS.first { it.style == Ballistics.ReticleStyle.VORTEX_EBR7C_MRAD_TREE }
+        save("dope_ebr7c_mrad_wind", buildDopeChartBitmap(m80(10.0, 0.0, 1000), "M80 147gr FMJ", 2231.0, 70.0, 25.0, 10.0, 6.0,
+            showEnergy = true, showDrift = true, reticle = ebr7c))
         // SFP holdovers-by-magnification page, for every SFP reticle (calm and windy).
         Ballistics.RETICLE_PRESETS.filter { it.sfpMagnification > 0.0 }.forEachIndexed { i, r ->
             save("sfp_mags_${i}_calm", renderImage { renderSfpMagnificationPage(it, nowLocal().isoDate(), calm, r, "M80 147gr FMJ") }.asAndroidBitmap())

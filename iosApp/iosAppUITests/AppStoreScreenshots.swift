@@ -47,6 +47,23 @@ final class AppStoreScreenshots: XCTestCase {
         e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
+    /// Tapping a blank area dismisses the keyboard. Section headings are blank areas, but the
+    /// one to tap has to be wholly on screen between the status bar and the keyboard: which one
+    /// is depends on the device and on how many fields sit above (a heading that is half
+    /// scrolled under the status bar still reports a frame, and a tap there does nothing).
+    private func dismissKeyboard() {
+        let kb = app.keyboards.firstMatch
+        let bottom = kb.exists ? kb.frame.minY : app.frame.maxY
+        for label in ["Trajectory Table", "Atmosphere", "Bullet & Sight", "Reticle", "Drag Model"] {
+            let e = element(label)
+            if e.exists && e.frame.height > 15 && e.frame.minY > 70 && e.frame.maxY < bottom - 8 {
+                tapCenter(e)
+                return
+            }
+        }
+        XCTFail("no section heading on screen to tap")
+    }
+
     func testScreenshots() throws {
         XCTAssertTrue(element("Maximum Point Blank Range").waitForExistence(timeout: 20))
         shot("01_inputs")
@@ -80,8 +97,7 @@ final class AppStoreScreenshots: XCTestCase {
         sleep(1)
         app.typeText("10")
         XCTAssertEqual(wind.value as? String, "10")
-        // Tapping a blank area (here the "Atmosphere" label) dismisses the keyboard.
-        tapCenter(element("Atmosphere"))
+        dismissKeyboard()
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "keyboard did not dismiss")
 
         let calculate = element("Calculate")

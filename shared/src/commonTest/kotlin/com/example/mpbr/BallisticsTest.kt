@@ -400,19 +400,28 @@ class BallisticsTest {
     }
 
     @Test
-    fun vmr3PresetMatchesTheViperHdSubtensionSheet() {
-        // Printed on Vortex's sheet for the Viper HD 3-15x44 VMR-3 MOA (VPR-31502): hashes
-        // 2 MOA apart, long ones 4 MOA apart, side posts 18 MOA out, bottom post 30 MOA down,
-        // subtensions valid at the highest magnification.
-        val r = Ballistics.RETICLE_PRESETS.single { it.style == Ballistics.ReticleStyle.VORTEX_VMR3 }
-        assertEquals(Ballistics.ReticleUnit.MOA, r.unit)
-        assertEquals(2.0, r.minorSpacing, 1e-9)
-        assertEquals(4.0, r.majorSpacing, 1e-9)
-        assertEquals(18.0, r.postStart, 1e-9)
-        assertEquals(listOf(30.0), r.holdoverMarks)
-        assertEquals(15.0, r.sfpMagnification, 1e-9)
-        assertEquals(3.0, r.sfpMinMagnification, 1e-9)
-        assertTrue("${r.name}: the bottom post must be inside the view", r.vertExtent > r.holdoverMarks[0])
+    fun vmr3PresetsMatchTheViperHdSubtensionSheets() {
+        // Printed on Vortex's sheets for the Viper HD 3-15x44 VMR-3 — MOA (VPR-31502): hashes
+        // 2 MOA apart, long ones 4 MOA apart, side posts 18 MOA out, bottom post 30 MOA down;
+        // MRAD (VPR-31503): 0.5 / 1 MRAD, side posts 5 MRAD out, bottom post 9 MRAD down.
+        // Both valid at the highest magnification. The MRAD values are not the MOA ones converted.
+        val vmr3 = Ballistics.RETICLE_PRESETS.filter { it.style == Ballistics.ReticleStyle.VORTEX_VMR3 }
+        assertEquals(2, vmr3.size)
+        val moa = vmr3.single { it.unit == Ballistics.ReticleUnit.MOA }
+        val mrad = vmr3.single { it.unit == Ballistics.ReticleUnit.MIL }
+        assertEquals(2.0, moa.minorSpacing, 1e-9)
+        assertEquals(4.0, moa.majorSpacing, 1e-9)
+        assertEquals(18.0, moa.postStart, 1e-9)
+        assertEquals(listOf(30.0), moa.holdoverMarks)
+        assertEquals(0.5, mrad.minorSpacing, 1e-9)
+        assertEquals(1.0, mrad.majorSpacing, 1e-9)
+        assertEquals(5.0, mrad.postStart, 1e-9)
+        assertEquals(listOf(9.0), mrad.holdoverMarks)
+        for (r in vmr3) {
+            assertEquals(15.0, r.sfpMagnification, 1e-9)
+            assertEquals(3.0, r.sfpMinMagnification, 1e-9)
+            assertTrue("${r.name}: the bottom post must be inside the view", r.vertExtent > r.holdoverMarks[0])
+        }
     }
 
     @Test

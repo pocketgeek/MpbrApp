@@ -354,26 +354,32 @@ private fun drawEbr7c(
 }
 
 /**
- * Vortex VMR-3 MOA as etched on the Viper HD 3-15x44 (SFP, values at 15x), drawn inside the
- * scope-circle clip. Read off the vector artwork of Vortex's subtension sheet for that scope
- * (VTX_VPR-31502_VMR-3_MOA_RS_I_RI_ST): the reticle is one outline whose coordinates, scaled
- * by the printed 18 MOA dimension, land on the other printed values — 0.3 MOA lines, 1.7 MOA
- * posts, hashes 0.7 and 1.5 MOA long, bottom post at 30 MOA.
+ * Vortex VMR-3 as etched on the Viper HD 3-15x44 (SFP, values at 15x), MOA and MRAD: one
+ * layout in two units, drawn inside the scope-circle clip. Each unit's numbers are read off
+ * the vector artwork of Vortex's own subtension sheet for that scope — MOA:
+ * VTX_VPR-31502_VMR-3_MOA_RS_I_RI_ST, MRAD: VTX_VPR-31503_VMR-3_MRAD_RS_I_RI_ST. The reticle
+ * is one outline whose coordinates, scaled by the printed side-post dimension (18 MOA /
+ * 5 MRAD), land on the other printed values — 0.3 MOA / 0.09 MRAD lines, 1.7 MOA / 0.5 MRAD
+ * posts, hashes 0.7 and 1.5 MOA / 0.2 and 0.4 MRAD long, bottom post at 30 MOA / 9 MRAD.
+ * The MRAD reticle is not the MOA one converted: its posts and pitch are round MRAD values.
  *
  * Layout: a continuous thin crosshair; hashes every minorSpacing along the left, right and
  * bottom arms, long at every majorSpacing and short between, the last one a full step short
  * of the post; square-ended thick posts on the left and right from postStart and at the
  * bottom from holdoverMarks[0]; the top arm is a plain line to the edge. Nothing is numbered.
- * The illuminated center dot is 0.13 MOA across — smaller than the line it sits on — so it
- * isn't drawn (the sheet enlarges it to show where it is).
+ * The illuminated center dot is 0.13 MOA / 0.04 MRAD across — smaller than the line it sits
+ * on — so it isn't drawn (the sheets enlarge it to show where it is).
  */
 private fun drawVmr3(
     cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
 ) {
-    val line      = 0.3f    // crosshair and hash thickness
-    val postThick = 1.7f
-    val longHalf  = 0.75f   // half-length of the hashes at every majorSpacing
-    val shortHalf = 0.35f   //   and of the ones between
+    val mil = reticle.unit == Ballistics.ReticleUnit.MIL
+    fun u(mrad: Float, moa: Float) = if (mil) mrad else moa
+
+    val line      = u(0.09f, 0.3f)    // crosshair and hash thickness
+    val postThick = u(0.5f, 1.7f)
+    val longHalf  = u(0.2f, 0.75f)    // half-length of the hashes at every majorSpacing
+    val shortHalf = u(0.1f, 0.35f)    //   and of the ones between
 
     val minor = reticle.minorSpacing.toFloat()
     val perMajor = if (minor > 0f) (reticle.majorSpacing / reticle.minorSpacing).roundToInt().coerceAtLeast(1) else 1

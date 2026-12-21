@@ -23,10 +23,11 @@ SCOPES       = ["https://www.googleapis.com/auth/androidpublisher"]
 
 # Update this before each release (max 500 characters)
 RELEASE_NOTES = """\
-New reticle: Vortex VMR-3 (v2.28)
+Vortex VMR-3, MOA and MRAD (v2.29)
 
-- Added the Vortex VMR-3 MOA for the Viper HD 3-15x44 (SFP, calibrated at 15x), drawn from Vortex's subtension sheet for that scope
-- Its DOPE chart gets the holdovers-by-magnification page, 3x to 15x
+- Added the Vortex VMR-3 for the Viper HD 3-15x44 in MRAD, alongside the MOA version from v2.28 (SFP, calibrated at 15x)
+- Both are drawn from Vortex's subtension sheets for that scope
+- Their DOPE charts get the holdovers-by-magnification page, 3x to 15x
 """
 
 def main():

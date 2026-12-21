@@ -648,13 +648,29 @@ object Ballistics {
         // same numbers. vertExtent is the sheet's own field of view.
         // majorSpacing = long-hash pitch, minorSpacing = hash pitch, postStart = side posts,
         // holdoverMarks[0] = bottom post. The Viper HD 5-25x50's VMR-3 has its own sheet and
-        // is calibrated at 20×, and the VMR-3 MRAD is a separate sheet — neither is this preset.
+        // is calibrated at 20× — it is not this preset.
         ReticlePreset(
             "Vortex VMR-3 Viper HD 3-15x44 (MOA, SFP)",
             ReticleUnit.MOA, 4.0, 2.0, 31.3,
             ReticleStyle.VORTEX_VMR3,
             holdoverMarks = listOf(30.0),
             postStart     = 18.0,
+            sfpMagnification = 15.0,
+            sfpMinMagnification = 3.0
+        ),
+        // Vortex VMR-3 MRAD — Viper HD 3-15x44 (VPR-31503), SFP, valid at 15×. The same layout
+        // as the MOA reticle above with its own round MRAD values (not a conversion), measured
+        // the same way from Vortex's sheet VTX_VPR-31503_VMR-3_MRAD_RS_I_RI_ST, scaled by its
+        // printed 5 MRAD dimension: 0.09 MRAD lines, hashes every 0.5 MRAD — 0.4 MRAD long at
+        // every whole MRAD, 0.2 MRAD long between — to 4.5 MRAD sideways and 8.5 MRAD down;
+        // 0.5 MRAD thick posts on the left and right from 5 MRAD and at the bottom from 9 MRAD;
+        // 0.04 MRAD illuminated center dot. vertExtent is the sheet's own field of view.
+        ReticlePreset(
+            "Vortex VMR-3 Viper HD 3-15x44 (MRAD, SFP)",
+            ReticleUnit.MIL, 1.0, 0.5, 9.3,
+            ReticleStyle.VORTEX_VMR3,
+            holdoverMarks = listOf(9.0),
+            postStart     = 5.0,
             sfpMagnification = 15.0,
             sfpMinMagnification = 3.0
         ),

@@ -383,6 +383,24 @@ class BallisticsTest {
     }
 
     @Test
+    fun athlonAndGriffinTreeRowsWidenInTheManualsSteps() {
+        // Row half-widths measured from each reticle manual's own diagram (see ChartDrawing.kt).
+        // These reticles look alike and are not: a row width copied from a sibling is how the
+        // EBR-7C, VMR-4 and MR5 drawings were each wrong at some point.
+        assertEquals(listOf(1, 1, 1, 2, 2, 3, 3, 4, 4, 4), (1..10).map { apmrRowHalfWidth(it) })          // APMR, APRS3, APRS5
+        assertEquals(listOf(1, 2, 2, 2, 3, 3, 3, 4, 4, 4), (1..10).map { aprs6RowHalfWidth(it) })         // APRS1, APRS6
+        assertEquals(listOf(1, 2, 2, 3, 3, 4, 4, 5, 5, 6), (1..10).map { aprs11RowHalfWidth(it) })        // APRS11, 13, 15
+        assertEquals(0, aprs6RowHalfWidth(11)); assertEquals(0, aprs11RowHalfWidth(11)); assertEquals(0, aprs11RowHalfWidth(0))
+        assertEquals(listOf(5, 10, 10, 15, 15, 20, 20, 25), (5..40 step 5).map { aplr2RowHalfWidth(it) }) // APLR2, APLR4
+        assertEquals(listOf(5, 10, 10, 15, 15, 15, 15, 20, 20, 20), (5..50 step 5).map { aplr6RowHalfWidth(it) })
+        assertEquals(listOf(5, 10, 10, 15, 15, 20, 20, 25, 25, 30), (5..50 step 5).map { aplr11RowHalfWidth(it) })
+        assertEquals(0, aplr6RowHalfWidth(55)); assertEquals(0, aplr11RowHalfWidth(55))
+        // Primary Arms ACSS Griffin MIL G2: rows 2..14 mil
+        assertEquals(listOf(1, 3, 3, 5, 5, 6, 5, 6, 5, 6, 5, 6, 5), (2..14).map { griffinMilG2RowHalfWidth(it) })
+        assertEquals(0, griffinMilG2RowHalfWidth(1)); assertEquals(0, griffinMilG2RowHalfWidth(15))
+    }
+
+    @Test
     fun reticlePickerFieldsIdentifyEveryPreset() {
         val presets = Ballistics.RETICLE_PRESETS
         for (r in presets) {
@@ -462,7 +480,11 @@ class BallisticsTest {
         )
         for (old in v229) assertTrue("a session saved with \"$old\" would lose its reticle", Ballistics.reticlePreset(old) != null)
         fun now(old: String) = Ballistics.reticlePreset(old)?.name
-        assertEquals("Vortex VMR-3 (MRAD, SFP)", now("Vortex VMR-3 Viper HD 3-15x44 (MRAD, SFP)"))
+        assertEquals("Vortex VMR-3 (MRAD, SFP — Viper HD 3-15x44)", now("Vortex VMR-3 Viper HD 3-15x44 (MRAD, SFP)"))
+        // … and so do the names v2.30 gave them, before the 5-25x50 got presets of its own.
+        assertEquals("Vortex VMR-3 (MOA, SFP — Viper HD 3-15x44)", now("Vortex VMR-3 (MOA, SFP)"))
+        assertEquals("Vortex VMR-3 (MRAD, SFP — Viper HD 3-15x44)", now("Vortex VMR-3 (MRAD, SFP)"))
+        assertEquals("Vortex Dead-Hold BDC (MOA, SFP — Crossfire II 4-12x44)", now("Vortex Dead-Hold BDC (MOA, SFP)"))
         assertEquals("EOTech MR5 (MRAD, SFP)", now("EOTech VUDU 3-9×32 MR5 (MRAD, SFP)"))
         assertEquals("EOTech MR5 (MRAD, FFP)", now("EOTech VUDU MR5 (MRAD, FFP)"))
         assertEquals("SIG Sauer Milling 2.0 (MOA, FFP)", now("SIG Sauer Tango-MSR MOA Milling 2.0 (MOA, FFP)"))
@@ -501,22 +523,29 @@ class BallisticsTest {
         // MRAD (VPR-31503): 0.5 / 1 MRAD, side posts 5 MRAD out, bottom post 9 MRAD down.
         // Both valid at the highest magnification. The MRAD values are not the MOA ones converted.
         val vmr3 = Ballistics.RETICLE_PRESETS.filter { it.style == Ballistics.ReticleStyle.VORTEX_VMR3 }
-        assertEquals(2, vmr3.size)
-        val moa = vmr3.single { it.unit == Ballistics.ReticleUnit.MOA }
-        val mrad = vmr3.single { it.unit == Ballistics.ReticleUnit.MIL }
-        assertEquals(2.0, moa.minorSpacing, 1e-9)
-        assertEquals(4.0, moa.majorSpacing, 1e-9)
-        assertEquals(18.0, moa.postStart, 1e-9)
-        assertEquals(listOf(30.0), moa.holdoverMarks)
-        assertEquals(0.5, mrad.minorSpacing, 1e-9)
-        assertEquals(1.0, mrad.majorSpacing, 1e-9)
-        assertEquals(5.0, mrad.postStart, 1e-9)
-        assertEquals(listOf(9.0), mrad.holdoverMarks)
+        // The Viper HD 5-25x50's sheets (VPR-52503 / VPR-52504) print the same positions, valid at
+        // 20x — so two scopes per unit, differing only in calibration.
+        assertEquals(4, vmr3.size)
+        for (moa in vmr3.filter { it.unit == Ballistics.ReticleUnit.MOA }) {
+            assertEquals(2.0, moa.minorSpacing, 1e-9)
+            assertEquals(4.0, moa.majorSpacing, 1e-9)
+            assertEquals(18.0, moa.postStart, 1e-9)
+            assertEquals(listOf(30.0), moa.holdoverMarks)
+        }
+        for (mrad in vmr3.filter { it.unit == Ballistics.ReticleUnit.MIL }) {
+            assertEquals(0.5, mrad.minorSpacing, 1e-9)
+            assertEquals(1.0, mrad.majorSpacing, 1e-9)
+            assertEquals(5.0, mrad.postStart, 1e-9)
+            assertEquals(listOf(9.0), mrad.holdoverMarks)
+        }
         for (r in vmr3) {
-            assertEquals(15.0, r.sfpMagnification, 1e-9)
-            assertEquals(3.0, r.sfpMinMagnification, 1e-9)
+            val big = "5-25x50" in r.version
+            assertEquals(r.name, if (big) 20.0 else 15.0, r.sfpMagnification, 1e-9)
+            assertEquals(r.name, if (big) 5.0 else 3.0, r.sfpMinMagnification, 1e-9)
             assertTrue("${r.name}: the bottom post must be inside the view", r.vertExtent > r.holdoverMarks[0])
         }
+        assertEquals(2, vmr3.count { "3-15x44" in it.version })
+        assertEquals(2, vmr3.count { "5-25x50" in it.version })
     }
 
     @Test

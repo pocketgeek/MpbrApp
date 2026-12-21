@@ -1045,35 +1045,90 @@ private fun drawVortexDeadHoldBdc(
         right = wind, left = wind, down = HashArm(bottom, drops), up = HashArm(side), chamfer = true)
 }
 
+/** What Trijicon's ACOG chevron reticles differ in besides the preset's own fields (MOA). */
+private class AcogChevron(val leg: Float, val postTip: Float, val line: Float)
+
 /**
- * Trijicon ACOG 4x32 ".223 Chevron Reticle" (TA31F and the other models Trijicon's sheet
- * lists; fixed 4x). Every dimension is printed, in MOA, on Trijicon's dimension sheet
- * (trijicon.com/uploads/product-uploads/product-downloads/223_Chevron_Reticle_Dimensions4x32.pdf):
- * the chevron's tip is the 100 m zero; it is 5.5 wide at its base (majorSpacing = half of
- * that) and 4.1 tall (minorSpacing), with legs 1.1 thick — which puts the inner apex the
- * printed 2.0 below the tip; a 0.4 thick post runs from 4.4 below the tip down to the last
- * stadia; stadia at holdoverMarks (7.8 / 12.6 / 18.7 / 26.4 / 35.8) with half-widths
- * windageMarks (printed widths 4.2 / 3.3 / 2.8 / 2.4 / 2.1); "4" and "6" beside the first and
- * third. Nothing is etched above the chevron. The sheet says it is not drawn to scale, so
- * only the numbers are used; the numerals' size and place are taken from its picture.
+ * Leg thickness, tip of the post (the 300 m hold) and line thickness of each ACOG chevron
+ * reticle, from its own dimension sheet (trijicon.com/uploads/product-uploads/product-downloads/):
+ *  - .223 (TA31F; 223_Chevron_Reticle_Dimensions4x32): legs 1.1, post from 4.4, 0.4 line;
+ *  - RCO A4 (TA31RCO-A4CP; RCO_A4_Chevron_…): legs 1.2; the sheet dimensions the 300 m point
+ *    (4.6) at the chevron's base, where the post begins, and gives no thickness for the post
+ *    — drawn as thick as the mil scale's line, 0.45;
+ *  - RCO M4 / M150 (TA31RCO-M4CP, -M150CP; RCO_M4M150_Chevron_…): legs 1.1, 5.3, likewise;
+ *  - M193 (TA31-D-100288 … 290; M193_Chevron_…): inner apex 1.5 below the tip, which makes
+ *    the legs 0.8; post from 4.8, 0.6 line;
+ *  - .308 (the 3.5x35 TA11E; 308_Chevron_…): legs 1.1 (inner apex 2.2, 3.0 between the legs
+ *    at the base — both printed, both follow), post from 5.5, 0.4 line.
+ */
+private val ACOG_CHEVRONS = mapOf(
+    Ballistics.ReticleStyle.TRIJICON_ACOG_CHEVRON        to AcogChevron(1.1f, 4.4f, 0.4f),
+    Ballistics.ReticleStyle.TRIJICON_ACOG_CHEVRON_RCO_A4 to AcogChevron(1.2f, 4.6f, 0.45f),
+    Ballistics.ReticleStyle.TRIJICON_ACOG_CHEVRON_RCO_M4 to AcogChevron(1.1f, 5.3f, 0.45f),
+    Ballistics.ReticleStyle.TRIJICON_ACOG_CHEVRON_M193   to AcogChevron(0.8f, 4.8f, 0.6f),
+    Ballistics.ReticleStyle.TRIJICON_ACOG_CHEVRON_308    to AcogChevron(1.1f, 5.5f, 0.4f),
+)
+
+/**
+ * The mil scale Trijicon etches left and right of several ACOG reticles: a [line] thick line
+ * from [start] — 10 mils, which Trijicon's sheets make 33.8 MOA — to the edge of the field,
+ * with a 13.8 MOA bar every 10 mils and a 6.9 MOA one at the 5 mils between.
+ */
+private fun drawAcogMilScale(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, start: Float, line: Float
+) {
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val edge = r + s * 4f
+    if (start <= 0f || start * ppu >= edge) return
+    val lineHalf = (line / 2f * ppu).coerceAtLeast(s * 0.5f)
+    val step = start / 2f * ppu                             // 5 mils
+    for (sign in listOf(-1f, 1f)) {
+        cv.drawRect(minOf(cx + sign * start * ppu, cx + sign * edge), cy - lineHalf,
+            maxOf(cx + sign * start * ppu, cx + sign * edge), cy + lineHalf, pFill)
+        var n = 2                                           // the scale starts with the bar at 10
+        while (n * step < edge) {
+            val x = cx + sign * n * step
+            val h = (if (n % 2 == 0) 6.9f else 3.45f) * ppu
+            cv.drawRect(x - lineHalf, cy - h, x + lineHalf, cy + h, pFill)
+            n++
+        }
+    }
+}
+
+/**
+ * Trijicon ACOG chevron reticles (fixed power): the 4x32 ".223 Chevron" (TA31F and the other
+ * models its sheet lists), "RCO A4", "RCO M4/M150" and "M193" chevrons and the 3.5x35 ".308
+ * Chevron" (TA11E). Every dimension is printed, in MOA, on Trijicon's dimension sheets — they
+ * say they are not drawn to scale, so only the numbers are used; the numerals' size and place
+ * are taken from the pictures. The chevron's tip is the 100 m zero; it is 5.5 wide at its
+ * base (majorSpacing = half of that) and minorSpacing tall; leg thickness, the tip of the
+ * pointed post beneath it and the line thickness are in [ACOG_CHEVRONS]; the post runs down
+ * to the last stadia; stadia at holdoverMarks (400 m onward) with half-widths windageMarks
+ * (19 in at each range), "4" and "6" beside the first and third. Nothing is etched above the
+ * chevron. The RCO reticles add the mil scale ([drawAcogMilScale]) from postStart.
  */
 private fun drawTrijiconAcogChevron(
-    cv: ChartCanvas, cx: Float, cy: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
 ) {
+    val spec = ACOG_CHEVRONS[reticle.style] ?: AcogChevron(1.1f, 4.4f, 0.4f)
     val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
     val hw = reticle.majorSpacing.toFloat() * ppu
     val h  = reticle.minorSpacing.toFloat() * ppu
-    // Inner edge: the leg's 1.1 MOA thickness measured square to the leg.
+    // Inner edge: the leg's thickness measured square to the leg.
     val legLen = kotlin.math.sqrt(hw * hw + h * h)
-    val apex = (1.1f * ppu) * legLen / hw            // inner apex below the tip
+    val apex = (spec.leg * ppu) * legLen / hw        // inner apex below the tip
     val innerHw = (h - apex) * hw / h
     cv.drawPath(ChartPath().apply {
         moveTo(cx, cy); lineTo(cx + hw, cy + h); lineTo(cx + innerHw, cy + h); lineTo(cx, cy + apex)
         lineTo(cx - innerHw, cy + h); lineTo(cx - hw, cy + h); close()
     }, pFill)
-    val postHalf = (0.2f * ppu).coerceAtLeast(s * 0.6f)
+    val postHalf = (spec.line / 2f * ppu).coerceAtLeast(s * 0.6f)
+    val tip = cy + spec.postTip * ppu
     val last = (reticle.holdoverMarks.lastOrNull() ?: 35.8).toFloat() * ppu
-    cv.drawRect(cx - postHalf, cy + 4.4f * ppu, cx + postHalf, cy + last + postHalf, pFill)
+    cv.drawPath(ChartPath().apply {
+        moveTo(cx, tip); lineTo(cx + postHalf, tip + 2f * postHalf); lineTo(cx + postHalf, cy + last + postHalf)
+        lineTo(cx - postHalf, cy + last + postHalf); lineTo(cx - postHalf, tip + 2f * postHalf); close()
+    }, pFill)
     val numSz = (3.0f * ppu).coerceAtLeast(s * 5f)
     val pNum = ChartPaint().apply { color = ChartColor.BLACK; textSize = numSz; textAlign = TextAlign.LEFT }
     reticle.holdoverMarks.forEachIndexed { i, d ->
@@ -1083,6 +1138,7 @@ private fun drawTrijiconAcogChevron(
         val label = when (i) { 0 -> "4"; 2 -> "6"; else -> null }
         if (label != null) cv.drawText(label, cx + 4.4f * ppu, y + 1.6f * ppu, pNum)
     }
+    drawAcogMilScale(cv, cx, cy, r, ppu, s, reticle.postStart.toFloat(), 0.45f)
 }
 
 /**
@@ -1114,6 +1170,368 @@ private fun drawRingArcs(
     val p = ChartPaint().apply { style = PaintStyle.STROKE; color = ChartColor.BLACK; strokeWidth = thickness }
     val oval = ChartRect(cx - radius, cy - radius, cx + radius, cy + radius)
     for ((start, sweep) in arcs) cv.drawArc(oval, start, sweep, false, p)
+}
+
+/**
+ * A filled piece of a ring whose ends are cut along straight lines instead of radially, so
+ * its outer and inner edges cover different angles: the outer edge starts at [outerStart] and
+ * sweeps [outerSweep] degrees, the inner one [innerStart] / [innerSweep] (0 = 3 o'clock,
+ * clockwise). A ring cut by the vertical lines x = ±c has its edges end asin(c / radius) from
+ * the vertical.
+ */
+private fun ringPiece(
+    cx: Float, cy: Float, outer: Float, inner: Float,
+    outerStart: Float, outerSweep: Float, innerStart: Float, innerSweep: Float
+): ChartPath {
+    val path = ChartPath()
+    val steps = (abs(outerSweep) / 3f).roundToInt().coerceAtLeast(8)
+    for (i in 0..steps) {
+        val a = (outerStart + outerSweep * i / steps) * PI / 180.0
+        val x = cx + outer * kotlin.math.cos(a).toFloat(); val y = cy + outer * kotlin.math.sin(a).toFloat()
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    for (i in steps downTo 0) {
+        val a = (innerStart + innerSweep * i / steps) * PI / 180.0
+        path.lineTo(cx + inner * kotlin.math.cos(a).toFloat(), cy + inner * kotlin.math.sin(a).toFloat())
+    }
+    path.close()
+    return path
+}
+
+/** Degrees from the axis at which a ring edge of [radius] is cut by a line [cut] from that axis. */
+private fun cutAngle(cut: Float, radius: Float): Float =
+    (kotlin.math.asin((cut / radius).coerceIn(-1f, 1f).toDouble()) * 180.0 / PI).toFloat()
+
+/**
+ * Trijicon ACOG 4x32 ".223 Horseshoe/Dot" (TA31H and the other models on Trijicon's sheet,
+ * 223_HorseshoeDot_Reticle_Dimensions4x32.pdf; fixed 4×). Printed there: horseshoe 11.0 MOA
+ * across the inside (majorSpacing = half of it) with a 5.5 MOA opening (19 in at 300 m),
+ * 2.0 MOA dots 16.9 MOA either side of centre, stadia 8.3 / 13.1 / 19.2 / 27.1 / 37.2 MOA
+ * below the centre dot (400 – 800 m; holdoverMarks) and a mil scale that begins 10 mils out
+ * (postStart, in MOA — 33.8: the sheet puts the dots, 5 mils out, at 16.9): 0.45 MOA line,
+ * 13.8 MOA bars every 10 mils and 6.9 MOA ones between ([drawAcogMilScale]).
+ * The sheet is not to scale, so its artwork supplies only what it does not dimension: the
+ * 0.6 MOA ring, the centre dot (drawn the size of the side dots) and the post, which begins
+ * with a point 4.4 MOA below the dot, in the opening. The stadia's widths are not printed on
+ * this sheet; windageMarks are the 19 in widths the chevron sheet prints for the same ranges.
+ */
+private fun drawTrijiconAcogHorseshoe(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
+) {
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val inner = reticle.majorSpacing.toFloat()
+    val outer = inner + 0.6f
+    val open = 2.75f
+    val ao = cutAngle(open, outer); val ai = cutAngle(open, inner)
+    cv.drawPath(ringPiece(cx, cy, outer * ppu, inner * ppu, 90f + ao, 360f - 2f * ao, 90f + ai, 360f - 2f * ai), pFill)
+    val dotR = (reticle.minorSpacing.toFloat() * ppu).coerceAtLeast(s * 1.2f)
+    cv.drawCircle(cx, cy, dotR, pFill)
+    for (sign in listOf(-1f, 1f)) cv.drawCircle(cx + sign * 16.9f * ppu, cy, dotR, pFill)
+    val postHalf = (0.2f * ppu).coerceAtLeast(s * 0.6f)
+    val top = cy + 4.4f * ppu
+    val last = (reticle.holdoverMarks.lastOrNull() ?: 37.2).toFloat() * ppu
+    cv.drawPath(ChartPath().apply {
+        moveTo(cx, top); lineTo(cx + postHalf, top + 2f * postHalf); lineTo(cx + postHalf, cy + last + postHalf)
+        lineTo(cx - postHalf, cy + last + postHalf); lineTo(cx - postHalf, top + 2f * postHalf); close()
+    }, pFill)
+    val numSz = (3.0f * ppu).coerceAtLeast(s * 5f)
+    val pNum = ChartPaint().apply { color = ChartColor.BLACK; textSize = numSz; textAlign = TextAlign.LEFT }
+    reticle.holdoverMarks.forEachIndexed { i, d ->
+        val y = cy + d.toFloat() * ppu
+        val half = (reticle.windageMarks.getOrNull(i) ?: 1.0).toFloat() * ppu
+        cv.drawRect(cx - half, y - postHalf, cx + half, y + postHalf, pFill)
+        val label = when (i) { 0 -> "4"; 2 -> "6"; else -> null }
+        if (label != null) cv.drawText(label, cx + 3.4f * ppu, y + 1.1f * ppu, pNum)
+    }
+    drawAcogMilScale(cv, cx, cy, r, ppu, s, reticle.postStart.toFloat(), 0.45f)
+}
+
+/**
+ * Trijicon VCOG 1-6x24 "Horseshoe Dot" for .223 / 55 gr (sheet VC16-C-1600002; first focal
+ * plane). Printed there: horseshoe 33.2 MOA across (majorSpacing = outer radius) and 4.5 MOA
+ * thick, opening 16.6 MOA (19 in at 100 m), 2 MOA dot (minorSpacing = radius), 3 MOA posts.
+ * The drawing is to scale — its stadia come out 19 in wide at their ranges, as the sheet's
+ * note says, and the dot 2 MOA — so the rest is measured from it at the scale the 33.2 MOA
+ * gives: stadia 4.1 / 8.0 / 13.15 / 20.05 / 29.0 / 40.1 MOA below centre (300 – 800 m; 4, 6
+ * and 8 are numbered) with half-widths windageMarks, on a 0.3 MOA line, and pointed posts on
+ * all four sides from postStart.
+ */
+private fun drawTrijiconVcogHorseshoe(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
+) {
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val outer = reticle.majorSpacing.toFloat()
+    val inner = outer - 4.5f
+    val open = 8.3f
+    val ao = cutAngle(open, outer); val ai = cutAngle(open, inner)
+    cv.drawPath(ringPiece(cx, cy, outer * ppu, inner * ppu, 90f + ao, 360f - 2f * ao, 90f + ai, 360f - 2f * ai), pFill)
+    cv.drawCircle(cx, cy, (reticle.minorSpacing.toFloat() * ppu).coerceAtLeast(s * 1.2f), pFill)
+    val lineHalf = (0.15f * ppu).coerceAtLeast(s * 0.5f)
+    val first = (reticle.holdoverMarks.firstOrNull() ?: 4.1).toFloat() * ppu
+    val last = (reticle.holdoverMarks.lastOrNull() ?: 40.1).toFloat() * ppu
+    cv.drawRect(cx - lineHalf, cy + first, cx + lineHalf, cy + last, pFill)
+    val numSz = (3.2f * ppu).coerceAtLeast(s * 5f)
+    val pNum = ChartPaint().apply { color = ChartColor.BLACK; textSize = numSz; textAlign = TextAlign.LEFT }
+    reticle.holdoverMarks.forEachIndexed { i, d ->
+        val y = cy + d.toFloat() * ppu
+        val half = (reticle.windageMarks.getOrNull(i) ?: 1.0).toFloat() * ppu
+        cv.drawRect(cx - half, y - lineHalf, cx + half, y + lineHalf, pFill)
+        val label = when (i) { 1 -> "4"; 3 -> "6"; 5 -> "8"; else -> null }
+        if (label != null) cv.drawText(label, cx + 4.2f * ppu, y + numSz * 0.36f, pNum)
+    }
+    // Heavy posts: pointed, full width 2.4 MOA beyond the tip.
+    val edge = r + s * 4f
+    val tip = reticle.postStart.toFloat() * ppu
+    val full = tip + 2.4f * ppu
+    val ph = (1.5f * ppu).coerceAtLeast(s * 1.2f)
+    if (tip < edge) for ((ux, uy) in RETICLE_ARMS) {
+        val px = -uy; val py = ux
+        cv.drawPath(ChartPath().apply {
+            moveTo(cx + ux * tip, cy + uy * tip)
+            lineTo(cx + ux * full + px * ph, cy + uy * full + py * ph)
+            lineTo(cx + ux * edge + px * ph, cy + uy * edge + py * ph)
+            lineTo(cx + ux * edge - px * ph, cy + uy * edge - py * ph)
+            lineTo(cx + ux * full - px * ph, cy + uy * full - py * ph)
+            close()
+        }, pFill)
+    }
+}
+
+/**
+ * Trijicon VCOG 1-8x28 "Segmented Circle / Crosshair Dot" (first focal plane), MOA (sheet
+ * VC18-C-2400001) and MRAD (VC18-C-2400003). The two are separate designs with their own
+ * round numbers, not one converted; both sheets are to scale (every printed value comes out
+ * of the artwork at the scale the hash pitch gives), so what they leave undimensioned is
+ * measured. The Credo sheets print the same numbers and show the same marks — Credo HX
+ * 1-8x28 MOA (CRHX828-C-2900031), Credo 1-8x28 MRAD (CR828-C-2900032) and Credo 1-6x24 MRAD
+ * (CR624-C-2900023 / -24) — and differ only in where the stadia stop (40 / 50 MOA, 13 MRAD,
+ * 17 / 21 MRAD against the VCOG's edge of field), outside this view; one preset per unit
+ * covers them. MOA / MRAD:
+ *  - four circle segments 5 / 1.5 thick, outer radius 38.4 / 10.36, cut off square 12.5 /
+ *    3.75 either side of each stadia — which makes the pairs 72.6 / 19.3 across and the
+ *    openings 25 / 7.5, the two figures the sheets print;
+ *  - centre dot 0.5 / 0.15 across inside a broken cross 4 / 1 across with a 1.5 / 0.45 gap;
+ *  - stadia from 3 / 0.95 out to the edge on all four sides, 0.25 / 0.1 thick, with a hash
+ *    every minorSpacing (2 MOA / 1 MRAD) 2 / 1 long, twice that every majorSpacing (10 / 5),
+ *    and on the MRAD reticle 0.5 MRAD ticks at the half MRADs out to 5;
+ *  - the lower stadia numbered every 20 MOA / 5 MRAD.
+ */
+private fun drawTrijiconVcogSegmentedCircle(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
+) {
+    val mil = reticle.unit == Ballistics.ReticleUnit.MIL
+    val outer = if (mil) 10.36f else 38.4f
+    val inner = outer - (if (mil) 1.5f else 5f)
+    val cut = if (mil) 3.75f else 12.5f
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val ao = cutAngle(cut, outer); val ai = cutAngle(cut, inner)
+    for (q in 0..3)
+        cv.drawPath(ringPiece(cx, cy, outer * ppu, inner * ppu, q * 90f + ao, 90f - 2f * ao, q * 90f + ai, 90f - 2f * ai), pFill)
+    val lineW = ((if (mil) 0.1f else 0.25f) * ppu).coerceAtLeast(s * 0.6f)
+    val pLine = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = lineW }
+    val pThin = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = ((if (mil) 0.05f else 0.25f) * ppu).coerceAtLeast(s * 0.5f) }
+    val pCross = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = ((if (mil) 0.15f else 0.5f) * ppu).coerceAtLeast(lineW) }
+    val edgeU = (r + s * 4f) / ppu
+    val pitch = reticle.minorSpacing.toFloat()
+    val longEvery = (reticle.majorSpacing / reticle.minorSpacing).roundToInt().coerceAtLeast(1)
+    val start = if (mil) 0.95f else 3f
+    val hash = (if (mil) 0.5f else 1f) * ppu
+    cv.drawCircle(cx, cy, ((if (mil) 0.075f else 0.25f) * ppu).coerceAtLeast(s * 0.7f), pFill)
+    for ((ux, uy) in RETICLE_ARMS) {
+        val c0 = (if (mil) 0.225f else 0.75f) * ppu; val c1 = (if (mil) 0.5f else 2f) * ppu
+        cv.drawLine(cx + ux * c0, cy + uy * c0, cx + ux * c1, cy + uy * c1, pCross)
+        cv.drawLine(cx + ux * start * ppu, cy + uy * start * ppu, cx + ux * edgeU * ppu, cy + uy * edgeU * ppu, pLine)
+        var n = 1
+        while (n * pitch < edgeU) {
+            val d = n * pitch
+            if (d > start) {
+                val h = (if (n % longEvery == 0) 2f * hash else hash).coerceAtLeast(lineW / 2f + s * 1f)
+                val x = cx + ux * d * ppu; val y = cy + uy * d * ppu
+                cv.drawLine(x - uy * h, y + ux * h, x + uy * h, y - ux * h, pLine)
+            }
+            n++
+        }
+        if (mil) for (k in 1..4) {
+            val d = (k + 0.5f) * ppu; val h = (0.25f * ppu).coerceAtLeast(lineW / 2f + s * 0.6f)
+            cv.drawLine(cx + ux * d - uy * h, cy + uy * d + ux * h, cx + ux * d + uy * h, cy + uy * d - ux * h, pThin)
+        }
+    }
+    val numEvery = if (mil) 5 else 20
+    val numSz = ((if (mil) 1.2f else 4f) * ppu).coerceAtLeast(s * 5f)
+    val pNum = ChartPaint().apply { color = ChartColor.BLACK; textSize = numSz; bold = true; textAlign = TextAlign.LEFT }
+    var v = numEvery
+    while (v < edgeU) {
+        cv.drawText(v.toString(), cx + (if (mil) 1.9f else 7.4f) * ppu, cy + v * ppu + numSz * 0.36f, pNum)
+        v += numEvery
+    }
+}
+
+/**
+ * Trijicon VCOG 1-6x24 "Crosshair" for .223 / 55 gr (sheet VC16-C-1600000; first focal plane).
+ * Printed there: four circle segments 66.4 MOA across a pair, with 17.8 MOA openings, and a
+ * centre bar 16.6 MOA wide (19 in at 100 m) and 1.0 MOA thick. The drawing is to scale apart
+ * from a 1.2% vertical stretch — allowing for it, its BDC stadia are those of the
+ * horseshoe-dot sheet for the same load (holdoverMarks / windageMarks, 300 – 800 m; 4, 6 and
+ * 8 numbered) — so the rest is measured from it: segments 4.9 thick with outer radius 34.6
+ * (majorSpacing), cut off square 8.9 either side of each axis; an upright 6.5 MOA long
+ * through the bar (minorSpacing = the bar's half-width); a 0.27 MOA line from the first
+ * stadia to the last; and 1 MOA thick lines from postStart to the edge on all four sides.
+ */
+private fun drawTrijiconVcogCrosshair(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
+) {
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val outer = reticle.majorSpacing.toFloat()
+    val inner = outer - 4.9f
+    val cut = 8.9f
+    val ao = cutAngle(cut, outer); val ai = cutAngle(cut, inner)
+    for (q in 0..3)
+        cv.drawPath(ringPiece(cx, cy, outer * ppu, inner * ppu, q * 90f + ao, 90f - 2f * ao, q * 90f + ai, 90f - 2f * ai), pFill)
+    val barHalf = (0.5f * ppu).coerceAtLeast(s * 0.8f)
+    val barW = reticle.minorSpacing.toFloat() * ppu
+    cv.drawRect(cx - barW, cy - barHalf, cx + barW, cy + barHalf, pFill)
+    cv.drawRect(cx - barHalf, cy - 3.25f * ppu, cx + barHalf, cy + 3.25f * ppu, pFill)
+    val lineHalf = (0.135f * ppu).coerceAtLeast(s * 0.5f)
+    val first = (reticle.holdoverMarks.firstOrNull() ?: 4.1).toFloat() * ppu
+    val last = (reticle.holdoverMarks.lastOrNull() ?: 40.1).toFloat() * ppu
+    cv.drawRect(cx - lineHalf, cy + first, cx + lineHalf, cy + last, pFill)
+    val numSz = (3.2f * ppu).coerceAtLeast(s * 5f)
+    val pNum = ChartPaint().apply { color = ChartColor.BLACK; textSize = numSz; textAlign = TextAlign.LEFT }
+    reticle.holdoverMarks.forEachIndexed { i, d ->
+        val y = cy + d.toFloat() * ppu
+        val half = (reticle.windageMarks.getOrNull(i) ?: 1.0).toFloat() * ppu
+        cv.drawRect(cx - half, y - lineHalf, cx + half, y + lineHalf, pFill)
+        val label = when (i) { 1 -> "4"; 3 -> "6"; 5 -> "8"; else -> null }
+        if (label != null) cv.drawText(label, cx + 3.6f * ppu, y + numSz * 0.36f, pNum)
+    }
+    val edge = r + s * 4f
+    val start = reticle.postStart.toFloat() * ppu
+    val ph = (0.5f * ppu).coerceAtLeast(s * 0.8f)
+    if (start < edge) for ((ux, uy) in RETICLE_ARMS) {
+        val px = -uy; val py = ux
+        cv.drawPath(ChartPath().apply {
+            moveTo(cx + ux * start + px * ph, cy + uy * start + py * ph)
+            lineTo(cx + ux * edge + px * ph, cy + uy * edge + py * ph)
+            lineTo(cx + ux * edge - px * ph, cy + uy * edge - py * ph)
+            lineTo(cx + ux * start - px * ph, cy + uy * start - py * ph)
+            close()
+        }, pFill)
+    }
+}
+
+/**
+ * Trijicon VCOG 1-6x24 "Segmented Circle / Crosshair" MOA (sheet VC16-C-1600035; first focal
+ * plane) — not the 1-8x28's reticle of the same name. Printed there: segments 5.0 MOA thick
+ * and 72.6 across a pair; a 5.0 × 5.0 centre cross 1.0 thick; 0.34 stadia with hashes 15 MOA
+ * apart and 5.0 long; wind crosses 1.0 across in 0.18 lines. The drawing is to scale — each
+ * of those comes out of it — so the rest is measured:
+ *  - the segments are the 1-8x28's circle (outer radius 38.4, cut off square 12.5 either side
+ *    of the axes), except that the lower pair is cut 17.4 either side of the vertical to make
+ *    room for the tree;
+ *  - the left, right and upper stadia begin 15 MOA out with a hash and carry one every
+ *    majorSpacing (15) to the edge;
+ *  - the lower stadia begins 5 MOA down: a 2.5 MOA hash every minorSpacing (5), 5 MOA long at
+ *    every 15;
+ *  - wind crosses on every 15 MOA row, 2.5 MOA apart from 5 MOA out — three either side on
+ *    the 15 row and one more on each row below. The sheet numbers the 15, 45, 60 and 75 rows
+ *    at the right (its detail callout sits where a 30 would be).
+ */
+private fun drawTrijiconVcog16SegmentedCircle(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
+) {
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val outer = 38.4f; val inner = 33.4f
+    val side = 12.5f; val low = 17.4f
+    val so = cutAngle(side, outer); val si = cutAngle(side, inner)
+    val lo = cutAngle(low, outer); val li = cutAngle(low, inner)
+    // Angles run clockwise from 3 o'clock: lower right, lower left, upper left, upper right.
+    cv.drawPath(ringPiece(cx, cy, outer * ppu, inner * ppu, so, 90f - so - lo, si, 90f - si - li), pFill)
+    cv.drawPath(ringPiece(cx, cy, outer * ppu, inner * ppu, 90f + lo, 90f - so - lo, 90f + li, 90f - si - li), pFill)
+    cv.drawPath(ringPiece(cx, cy, outer * ppu, inner * ppu, 180f + so, 90f - 2f * so, 180f + si, 90f - 2f * si), pFill)
+    cv.drawPath(ringPiece(cx, cy, outer * ppu, inner * ppu, 270f + so, 90f - 2f * so, 270f + si, 90f - 2f * si), pFill)
+    val crossHalf = (0.5f * ppu).coerceAtLeast(s * 0.8f)
+    cv.drawRect(cx - 2.5f * ppu, cy - crossHalf, cx + 2.5f * ppu, cy + crossHalf, pFill)
+    cv.drawRect(cx - crossHalf, cy - 2.5f * ppu, cx + crossHalf, cy + 2.5f * ppu, pFill)
+    val lineW = (0.34f * ppu).coerceAtLeast(s * 0.6f)
+    val pLine = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = lineW }
+    val edgeU = (r + s * 4f) / ppu
+    val major = reticle.majorSpacing.toFloat(); val minor = reticle.minorSpacing.toFloat()
+    for ((ux, uy) in RETICLE_ARMS) {
+        val down = uy > 0f
+        val start = if (down) minor else major
+        cv.drawLine(cx + ux * start * ppu, cy + uy * start * ppu, cx + ux * edgeU * ppu, cy + uy * edgeU * ppu, pLine)
+        var n = 1
+        while (n * (if (down) minor else major) < edgeU) {
+            val d = n * (if (down) minor else major)
+            val long = !down || (d / major - (d / major).roundToInt()).let { abs(it) < 0.01f }
+            val h = ((if (long) 2.5f else 1.25f) * ppu).coerceAtLeast(lineW / 2f + s * 1f)
+            val x = cx + ux * d * ppu; val y = cy + uy * d * ppu
+            cv.drawLine(x - uy * h, y + ux * h, x + uy * h, y - ux * h, pLine)
+            n++
+        }
+    }
+    val pCross = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = (0.18f * ppu).coerceAtLeast(s * 0.5f) }
+    val arm = (0.5f * ppu).coerceAtLeast(s * 1.4f)
+    val numSz = (4.0f * ppu).coerceAtLeast(s * 5f)
+    val pNum = ChartPaint().apply { color = ChartColor.BLACK; textSize = numSz; bold = true; textAlign = TextAlign.LEFT }
+    var row = 1
+    while (row * major < edgeU) {
+        val y = cy + row * major * ppu
+        val count = row + 2
+        for (i in 0 until count) for (sign in listOf(-1f, 1f)) {
+            val x = cx + sign * (5f + 2.5f * i) * ppu
+            cv.drawLine(x - arm, y, x + arm, y, pCross); cv.drawLine(x, y - arm, x, y + arm, pCross)
+        }
+        if (row != 2) cv.drawText((row * major).roundToInt().toString(), cx + (5f + 2.5f * (count - 1) + 2.9f) * ppu, y + numSz * 0.36f, pNum)
+        row++
+    }
+}
+
+/**
+ * Trijicon Credo 1-6x24 "BDC Segmented Circle" for .223 / 55 gr (CR624-C-2900015 / -16;
+ * second focal plane, measurements at 6×). Printed on Trijicon's sheet: four circle segments
+ * 18.1 MOA across a pair with 6 MOA openings, 1.5 MOA thick; 0.5 MOA centre dot (minorSpacing
+ * = radius); 0.25 MOA lines; 1 MOA posts; stadia 3.3 / 6.5 / 10.7 / 16.1 / 23 / 31.7 MOA
+ * below the dot (300 – 800 m; holdoverMarks; 4, 6 and 8 numbered) and the bottom post at 35
+ * (postStart). The drawing is to scale (the depths and the circle agree to 0.5%), so the
+ * rest is measured from it: the segments' outer radius 9.55 (majorSpacing), the lines
+ * beginning 0.95 from the dot, the stadia's half-widths (windageMarks), and the other three
+ * posts beginning 35 out as well.
+ */
+private fun drawTrijiconCredoBdcSegmentedCircle(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
+) {
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val outer = reticle.majorSpacing.toFloat()
+    val inner = outer - 1.5f
+    val cut = 3.0f
+    val ao = cutAngle(cut, outer); val ai = cutAngle(cut, inner)
+    for (q in 0..3)
+        cv.drawPath(ringPiece(cx, cy, outer * ppu, inner * ppu, q * 90f + ao, 90f - 2f * ao, q * 90f + ai, 90f - 2f * ai), pFill)
+    cv.drawCircle(cx, cy, (reticle.minorSpacing.toFloat() * ppu).coerceAtLeast(s * 0.8f), pFill)
+    val lineHalf = (0.125f * ppu).coerceAtLeast(s * 0.5f)
+    val postHalf = (0.5f * ppu).coerceAtLeast(lineHalf * 2f)
+    val edge = r + s * 4f
+    val gap = (0.95f * ppu).coerceAtLeast(s * 2f)
+    val post = reticle.postStart.toFloat() * ppu
+    for ((ux, uy) in RETICLE_ARMS) {
+        val px = -uy; val py = ux
+        fun bar(a: Float, b: Float, half: Float) = cv.drawPath(ChartPath().apply {
+            moveTo(cx + ux * a + px * half, cy + uy * a + py * half); lineTo(cx + ux * b + px * half, cy + uy * b + py * half)
+            lineTo(cx + ux * b - px * half, cy + uy * b - py * half); lineTo(cx + ux * a - px * half, cy + uy * a - py * half); close()
+        }, pFill)
+        bar(gap, minOf(post, edge), lineHalf)
+        if (post < edge) bar(post, edge, postHalf)
+    }
+    val numSz = (3.0f * ppu).coerceAtLeast(s * 5f)
+    val pNum = ChartPaint().apply { color = ChartColor.BLACK; textSize = numSz; textAlign = TextAlign.LEFT }
+    reticle.holdoverMarks.forEachIndexed { i, d ->
+        val y = cy + d.toFloat() * ppu
+        val half = (reticle.windageMarks.getOrNull(i) ?: 1.0).toFloat() * ppu
+        cv.drawRect(cx - half, y - lineHalf, cx + half, y + lineHalf, pFill)
+        val label = when (i) { 1 -> "4"; 3 -> "6"; 5 -> "8"; else -> null }
+        if (label != null) cv.drawText(label, cx + (if (i == 1) 9.3f else 2.8f) * ppu, y + numSz * 0.36f, pNum)
+    }
 }
 
 // Vortex AR-BDC4 — wind dots (MOA either side of the stadia) on the 5.2, 9.4 and 14.6 MOA rows.
@@ -1215,6 +1633,45 @@ private fun drawVortexEbr8(
 }
 
 /**
+ * Trijicon AccuPoint BAC Triangle Post (TR24 1-4x24: 4.2 MOA; TR25 1-6x24: 2.8 MOA; SFP,
+ * "measurements shown at highest magnification"). Trijicon's dimension sheets
+ * (trijicon.com/uploads/product-uploads/product-downloads/AccuPoint_BAC_Triangle_Post_Reticle_…)
+ * give one number twice: the illuminated triangle is majorSpacing wide and as tall. Its tip is
+ * the aiming point; below it stands a post of the same width.
+ */
+private fun drawTrijiconTrianglePost(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
+) {
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val w = (reticle.majorSpacing.toFloat() * ppu / 2f).coerceAtLeast(s * 2f)
+    val h = reticle.majorSpacing.toFloat() * ppu
+    val edge = r + s * 4f
+    cv.drawPath(ChartPath().apply {
+        moveTo(cx, cy); lineTo(cx + w, cy + h); lineTo(cx + w, cy + edge); lineTo(cx - w, cy + edge); lineTo(cx - w, cy + h); close()
+    }, pFill)
+    // The triangle and the post are separate parts: a hairline between them, as on the sheet.
+    cv.drawLine(cx - w, cy + h, cx + w, cy + h, ChartPaint().apply { color = ChartColor.WHITE; strokeWidth = s * 0.75f })
+}
+
+/**
+ * Trijicon AccuPoint 1-4x24 crosshair reticles (TR24; SFP, measurements at 4x), from
+ * Trijicon's dimension sheets: the Standard Duplex — 1 MOA crosshair (minorSpacing), 0.9 MOA
+ * centre dot (windageMarks[0] = radius), 1.8 MOA posts (majorSpacing) on all four arms whose
+ * tips are 18.4 MOA apart (postStart = half) — and the German #4 — the same crosshair and
+ * dot with 10 MOA posts on the left, right and bottom 29 MOA apart and a plain top wire.
+ * [topPost] tells the two apart.
+ */
+private fun drawTrijiconAccuPointCrosshair(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset, topPost: Boolean
+) {
+    val arm = HashArm(reticle.postStart.toFloat())
+    drawHashCrosshair(cv, cx, cy, r, ppu, s,
+        line = reticle.minorSpacing.toFloat(), postThick = reticle.majorSpacing.toFloat(), gap = 0f,
+        dot = 2f * (reticle.windageMarks.firstOrNull() ?: 0.0).toFloat(),
+        right = arm, left = arm, down = arm, up = if (topPost) arm else HashArm(), chamfer = topPost)
+}
+
+/**
  * Trijicon ACOG 4x32 ".223 Crosshair Reticle" (TA01NSN and the TA31 / TA02 crosshair models on
  * Trijicon's sheet; fixed 4x). Every value is printed, in MOA, on the dimension sheet
  * (trijicon.com/uploads/product-uploads/product-downloads/, .223 Crosshair Reticle 4x32):
@@ -1224,6 +1681,11 @@ private fun drawVortexEbr8(
  * bottom post at 18.9, the 600 m hold (holdoverMarks, the post last; windageMarks = stadia
  * half-widths); "4" beside the 400 m stadia and "6" at the post. A plain thin line runs to
  * the top. The sheet is not drawn to scale; only its numbers are used.
+ *
+ * The ".308 Crosshair" (TA01B, TA01NSN-308; 308_Crosshair_Reticle_Dimensions_4x32_Tritium) is
+ * the same layout with its own printed numbers — 2.6 bars 15.7 apart, stadia 1.1 / 3.6 / 6.6
+ * / 10.1, 7.9 / 5.2 / 3.9 / 3.1 wide, post from 14.0 — plus two openings in the post for 700
+ * and 800 m ([ACOG_308_OPENINGS]) and an "8" beside the lower one.
  */
 private fun drawTrijiconAcogCrosshair(
     cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
@@ -1241,7 +1703,145 @@ private fun drawTrijiconAcogCrosshair(
     val x = cx + (reticle.majorSpacing.toFloat() / 2f + 1.2f) * ppu
     reticle.holdoverMarks.getOrNull(2)?.let { cv.drawText("4", x, cy + it.toFloat() * ppu + numSz * 0.35f, pNum) }
     cv.drawText("6", x, cy + bottom * ppu + numSz * 0.6f, pNum)
+    if (reticle.style == Ballistics.ReticleStyle.TRIJICON_ACOG_CROSSHAIR_308) {
+        val pOpen = ChartPaint().apply { color = ChartColor.WHITE; style = PaintStyle.FILL }
+        for ((d, w, h) in ACOG_308_OPENINGS)
+            cv.drawPath(ellipsePath(cx, cy + d * ppu, w / 2f * ppu, h / 2f * ppu), pOpen)
+        cv.drawText("8", x, cy + ACOG_308_OPENINGS.last().first * ppu + numSz * 0.35f, pNum)
+    }
 }
+
+// Trijicon ACOG 4x32 ".308 Crosshair" (TA01B, TA01NSN-308): the two openings in the heavy
+// bottom post — centre below the crosshair, width, height, in MOA as printed (700 and 800 m).
+private val ACOG_308_OPENINGS = listOf(Triple(19.1f, 2.2f, 3.6f), Triple(25.5f, 2.0f, 3.1f))
+
+/** An ellipse as a closed path. */
+private fun ellipsePath(cx: Float, cy: Float, rx: Float, ry: Float): ChartPath {
+    val path = ChartPath()
+    for (i in 0 until 48) {
+        val a = i * 2.0 * PI / 48
+        val x = cx + rx * kotlin.math.cos(a).toFloat(); val y = cy + ry * kotlin.math.sin(a).toFloat()
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    path.close()
+    return path
+}
+
+// Trijicon ACOG 3.5x35 .223 reticles (TA11J crosshair, TA11H horseshoe): the stadia that are
+// split in two — depth below the aiming point, half the opening between the two pieces and
+// half the overall width, in MOA. The sheets print the opening and the width: 4.7 / 10.7,
+// 4.1 / 13.3, 3.7 / 15.8 and 3.3 / 18.2 at 700 to 1000 m (the opening is 38 in at each range).
+private val TA11_SPLIT_STADIA = listOf(
+    Triple(30.4f, 2.35f, 5.35f), Triple(40.9f, 2.05f, 6.65f), Triple(52.7f, 1.85f, 7.9f), Triple(66.0f, 1.65f, 9.1f)
+)
+
+/**
+ * The stadia of a 3.5x35 ACOG's .223 scale: [depths] below the aiming point, the first at
+ * [firstRange] metres and one every 100 m after it. Those with a half-width in [halfWidths]
+ * are solid (19 in wide at their range); the rest are the split ones of [TA11_SPLIT_STADIA].
+ * Every other hundred metres is numbered (4, 6, 8, 10).
+ */
+private fun drawTa11Stadia(
+    cv: ChartCanvas, cx: Float, cy: Float, ppu: Float, s: Int,
+    depths: List<Double>, halfWidths: List<Double>, lineHalf: Float, firstRange: Int
+) {
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val numSz = (3.6f * ppu).coerceAtLeast(s * 5f)
+    val pNum = ChartPaint().apply { color = ChartColor.BLACK; textSize = numSz; textAlign = TextAlign.LEFT }
+    depths.forEachIndexed { i, depth ->
+        val d = depth.toFloat()
+        val y = cy + d * ppu
+        val solid = halfWidths.getOrNull(i)?.toFloat()
+        val outer: Float
+        if (solid != null) {
+            outer = solid
+            cv.drawRect(cx - solid * ppu, y - lineHalf, cx + solid * ppu, y + lineHalf, pFill)
+        } else {
+            val split = TA11_SPLIT_STADIA.minByOrNull { abs(it.first - d) } ?: return@forEachIndexed
+            outer = split.third
+            for (sign in listOf(-1f, 1f)) cv.drawRect(
+                minOf(cx + sign * split.second * ppu, cx + sign * outer * ppu), y - lineHalf,
+                maxOf(cx + sign * split.second * ppu, cx + sign * outer * ppu), y + lineHalf, pFill)
+        }
+        val range = firstRange + 100 * i
+        if (range % 200 == 0) cv.drawText((range / 100).toString(), cx + (outer + 1.0f) * ppu, y + numSz * 0.36f, pNum)
+    }
+}
+
+/**
+ * Trijicon ACOG 3.5x35 ".223 Crosshair Reticle" (TA11J and the other models on Trijicon's
+ * sheet, 223_Crosshair_Reticle_Dimensions3.5x35; fixed 3.5×). Printed there, in MOA: 0.4
+ * crosshair (minorSpacing), 2.5 heavy bars (majorSpacing); stadia 5.0 / 9.3 / 14.8 / 21.9
+ * below the crosshair, 5.5 / 4.1 / 3.3 / 2.8 wide (300 to 600 m; windageMarks = half-widths),
+ * and split stadia at 30.4 / 40.9 / 52.7 / 66.0 (700 to 1000 m; [TA11_SPLIT_STADIA]). The
+ * sheet says it is not to scale, but its artwork is — every printed depth and width comes
+ * out of it at one scale — so what it leaves undimensioned is measured there: the side bars
+ * begin 18.8 from the centre (postStart), the heavy bottom post 80.5 below it (the last of
+ * holdoverMarks), and the vertical line is broken around the split stadia ([TA11J_LINE]).
+ */
+private fun drawTrijiconAcogTa11Crosshair(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
+) {
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val edge = r + s * 4f
+    val lineHalf = (reticle.minorSpacing.toFloat() / 2f * ppu).coerceAtLeast(s * 0.5f)
+    val barHalf = (reticle.majorSpacing.toFloat() / 2f * ppu).coerceAtLeast(lineHalf * 2f)
+    val side = reticle.postStart.toFloat() * ppu
+    cv.drawRect(cx - side, cy - lineHalf, cx + side, cy + lineHalf, pFill)
+    if (side < edge) {
+        cv.drawRect(cx + side, cy - barHalf, cx + edge, cy + barHalf, pFill)
+        cv.drawRect(cx - edge, cy - barHalf, cx - side, cy + barHalf, pFill)
+    }
+    val post = (reticle.holdoverMarks.lastOrNull() ?: 80.5).toFloat()
+    cv.drawRect(cx - lineHalf, cy - edge, cx + lineHalf, cy + TA11J_LINE.first() * ppu, pFill)
+    for (i in 1 until TA11J_LINE.size step 2) cv.drawRect(cx - lineHalf, cy + TA11J_LINE[i] * ppu,
+        cx + lineHalf, cy + (TA11J_LINE.getOrNull(i + 1) ?: post) * ppu, pFill)
+    if (post * ppu < edge) cv.drawRect(cx - barHalf, cy + post * ppu, cx + barHalf, cy + edge, pFill)
+    drawTa11Stadia(cv, cx, cy, ppu, s, reticle.holdoverMarks.dropLast(1), reticle.windageMarks, lineHalf, firstRange = 300)
+}
+
+// TA11J: the vertical line runs from the top of the field to the first value, then between
+// each following pair, the last piece down to the bottom post (MOA below the crosshair).
+private val TA11J_LINE = listOf(24.6f, 32.4f, 39.2f, 42.6f, 51.2f, 54.3f, 64.6f, 67.4f)
+
+/**
+ * Trijicon ACOG 3.5x35 ".223 Horseshoe Reticle" (TA11H and the other models on Trijicon's
+ * sheet, 223_Horseshoe_Reticle_Dimensions3.5x35; fixed 3.5×). Printed there, in MOA:
+ * horseshoe 8.3 across (majorSpacing = outer radius) with a 5.5 opening (19 in at 300 m);
+ * 2.0 dots at the centre and 16.9 either side (minorSpacing = radius); stadia 9.0 / 14.5 /
+ * 21.6 / 30.4 / 40.9 below the dot, 4.1 / 3.3 / 2.8 / 2.4 / 2.1 wide (400 to 800 m), and
+ * split stadia at 52.7 and 66.0 ([TA11_SPLIT_STADIA]); 0.4 lines; the mil scale from 33.8
+ * (postStart; [drawAcogMilScale], 0.5 line). The artwork is to scale (the depths agree to
+ * 0.3%) but drawn with strokes 0.4 heavier than printed; allowing for that, the horseshoe is
+ * a 0.45 line, the post begins with its point 4.6 below the dot, is broken around the split
+ * stadia and ends 80.8 down ([TA11H_LINE]).
+ */
+private fun drawTrijiconAcogTa11Horseshoe(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
+) {
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val outer = reticle.majorSpacing.toFloat()
+    val inner = outer - (0.45f).coerceAtLeast(s * 1.0f / ppu)
+    val open = 2.75f
+    val ao = cutAngle(open, outer); val ai = cutAngle(open, inner)
+    cv.drawPath(ringPiece(cx, cy, outer * ppu, inner * ppu, 90f + ao, 360f - 2f * ao, 90f + ai, 360f - 2f * ai), pFill)
+    val dotR = (reticle.minorSpacing.toFloat() * ppu).coerceAtLeast(s * 1.2f)
+    cv.drawCircle(cx, cy, dotR, pFill)
+    for (sign in listOf(-1f, 1f)) cv.drawCircle(cx + sign * 16.9f * ppu, cy, dotR, pFill)
+    val lineHalf = (0.2f * ppu).coerceAtLeast(s * 0.5f)
+    val top = cy + TA11H_LINE.first() * ppu
+    cv.drawPath(ChartPath().apply {
+        moveTo(cx, top); lineTo(cx + lineHalf, top + 2f * lineHalf); lineTo(cx + lineHalf, cy + TA11H_LINE[1] * ppu)
+        lineTo(cx - lineHalf, cy + TA11H_LINE[1] * ppu); lineTo(cx - lineHalf, top + 2f * lineHalf); close()
+    }, pFill)
+    for (i in 2 until TA11H_LINE.size step 2)
+        cv.drawRect(cx - lineHalf, cy + TA11H_LINE[i] * ppu, cx + lineHalf, cy + TA11H_LINE[i + 1] * ppu, pFill)
+    drawTa11Stadia(cv, cx, cy, ppu, s, reticle.holdoverMarks, reticle.windageMarks, lineHalf, firstRange = 400)
+    drawAcogMilScale(cv, cx, cy, r, ppu, s, reticle.postStart.toFloat(), 0.5f)
+}
+
+// TA11H: the pieces of the post, from – to in MOA below the dot.
+private val TA11H_LINE = listOf(4.6f, 51.3f, 54.0f, 64.7f, 67.2f, 80.8f)
 
 /**
  * Vortex EBR-4, MOA, second focal plane (Viper PST Gen II 3-15x44 and 5-25x50, Strike Eagle
@@ -1422,6 +2022,219 @@ private fun drawLeupoldTmr(
 }
 
 /**
+ * The stadia of Nightforce's MIL-C and MIL-XT: a 0.05 mil centre dot, each arm starting
+ * 0.1 mil out and running to [ends] (right, left, down, up — in mils), with a tick every
+ * minorSpacing (0.2 mil) — 0.2 mil long and to one side only, the two next to each whole mil
+ * on one side and the two in the middle on the other — and a 0.6 mil hash at every whole
+ * mil. Arms flagged in [numbered] get their whole mils numbered: above the windage arms, to
+ * the left of the vertical ones.
+ */
+private fun drawNightforceMilScales(
+    cv: ChartCanvas, cx: Float, cy: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset,
+    lineW: Float, ends: List<Float>, numbered: List<Boolean>
+) {
+    val pLine = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = lineW }
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val pitch = reticle.minorSpacing.toFloat()
+    val perMil = (reticle.majorSpacing / reticle.minorSpacing).roundToInt().coerceAtLeast(2)
+    val numSz = (0.2f * ppu).coerceAtLeast(s * 4.5f)
+    val pNum = ChartPaint().apply { color = ChartColor.BLACK; textSize = numSz; bold = true }
+    cv.drawCircle(cx, cy, (0.025f * ppu).coerceAtLeast(lineW * 0.8f), pFill)
+    for ((i, arm) in RETICLE_ARMS.withIndex()) {
+        val (ux, uy) = arm
+        val end = ends[i]
+        cv.drawLine(cx + ux * 0.1f * ppu, cy + uy * 0.1f * ppu, cx + ux * end * ppu, cy + uy * end * ppu, pLine)
+        // "Side A" of a tick is up on the windage arms and left on the vertical ones.
+        val ax = if (uy == 0f) 0f else -1f
+        val ay = if (uy == 0f) -1f else 0f
+        var n = 1
+        while (n * pitch <= end + 0.001f) {
+            val px = n * pitch * ppu
+            val x = cx + ux * px; val y = cy + uy * px
+            val m = n % perMil
+            if (m == 0) {
+                val h = (0.3f * ppu).coerceAtLeast(lineW / 2f + s * 1.2f)
+                cv.drawLine(x + ax * h, y + ay * h, x - ax * h, y - ay * h, pLine)
+                if (numbered[i]) {
+                    val label = (n / perMil).toString()
+                    if (uy == 0f) { pNum.textAlign = TextAlign.CENTER; cv.drawText(label, x, y - h - s * 1.5f, pNum) }
+                    else { pNum.textAlign = TextAlign.RIGHT; cv.drawText(label, x - h - s * 2f, y + numSz * 0.35f, pNum) }
+                }
+            } else {
+                val h = (0.2f * ppu).coerceAtLeast(lineW / 2f + s * 0.8f)
+                val middle = m == 2 || m == perMil - 2
+                // Windage arms: middle ticks up, outer ticks down. Vertical arms: outer ticks left, middle right.
+                val sign = if (uy == 0f) (if (middle) 1f else -1f) else (if (middle) -1f else 1f)
+                if (n == 1 && uy != 0f) cv.drawLine(x - 0.1f * ppu, y, x + 0.1f * ppu, y, pLine)
+                else cv.drawLine(x, y, x + ax * sign * (if (n == 1) h / 2f else h), y + ay * sign * (if (n == 1) h / 2f else h), pLine)
+            }
+            n++
+        }
+    }
+}
+
+/**
+ * Nightforce MIL-R (mils; first focal plane on the B.E.A.S.T., ATACR F1 and SHV 4-14x50 F1,
+ * second focal plane on the ATACR 5-25x56 SFP and NXS). Measured from Nightforce's reticle
+ * sheet (NFO_MILRsheet_20160114): its front page shows the whole first-focal-plane reticle
+ * and p.2 a lettered diagram of the second-focal-plane one, each scaled here by its own 1 mil
+ * hash pitch. The printed table then agrees: A 10 mil between the windage end bars, F / G / J
+ * 1 mil centre cross and first hashes, K whole-mil and L half-mil hashes (0.8 / 0.4 mil in
+ * the first focal plane, 0.6 / 0.2 in the second — windageMarks), M 2 mil bar at the foot of
+ * the lower scale, I 0.2 mil gap to the 0.5 mil (D) posts, O 2 mil ranging bar, P 0.2 and
+ * Q 0.1 mil fine pitch.
+ *
+ * Layout: a floating 1 mil centre cross; every hash stands on its own 0.4 mil piece of line
+ * (0.6 mil at the first mil), so the stadia read as dashes. The windage arms carry their
+ * hashes below the line only, are in 0.2 mil ticks over their last mil and end in 1 mil bars
+ * 5 mil out; the upper arm ends in a 1 mil bar at 5 mil; the lower arm runs to holdoverMarks[0]
+ * (15 mil in the first focal plane, 5 on the second-focal-plane scopes drawn here), its last
+ * mil in 0.1 mil ticks on alternating sides, and ends in a 2 mil bar. Hollow pointed posts
+ * start 0.2 mil beyond the scales (postStart at the sides). The ranging scale — a 2 mil bar
+ * with a 2 mil stem in 0.1 mil ticks — sits 3.5 mil right of and 3 mil below centre. The
+ * windage 2 and 4 and the even mils of the lower scale are numbered; the ranging scale's own
+ * numbers are not drawn. The first-focal-plane drawing has no hash 4.5 mil up; the other has.
+ */
+private fun drawNightforceMilR(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
+) {
+    val lineW = (0.035f * ppu).coerceAtLeast(s * 0.6f)
+    val pLine = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = lineW }
+    val pPost = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = (0.1f * ppu).coerceAtLeast(lineW * 1.6f) }
+    val whole = reticle.windageMarks[0].toFloat() / 2f
+    val half = reticle.windageMarks[1].toFloat() / 2f
+    val depth = reticle.holdoverMarks[0].toFloat()
+    val ffp = reticle.sfpMagnification == 0.0
+    val edgeU = (r + s * 4f) / ppu
+    val numSz = ((if (ffp) 0.28f else 0.19f) * ppu).coerceAtLeast(s * 4.5f)
+    val pNum = ChartPaint().apply { color = ChartColor.BLACK; textSize = numSz; bold = true }
+    fun len(units: Float) = if (units > 0f) (units * ppu).coerceAtLeast(lineW / 2f + s * 0.7f) else 0f
+    for ((ux, uy) in RETICLE_ARMS) {
+        val windage = uy == 0f
+        val up = uy < 0f
+        val end = if (uy > 0f) depth else 5f
+        fun seg(a: Float, b: Float) =
+            cv.drawLine(cx + ux * a * ppu, cy + uy * a * ppu, cx + ux * b * ppu, cy + uy * b * ppu, pLine)
+        // A mark across the arm at [d]: [a] towards the top / left, [b] towards the bottom / right.
+        fun mark(d: Float, a: Float, b: Float) {
+            val x = cx + ux * d * ppu; val y = cy + uy * d * ppu
+            if (windage) cv.drawLine(x, y - len(a), x, y + len(b), pLine)
+            else cv.drawLine(x - len(a), y, x + len(b), y, pLine)
+        }
+        seg(0f, 0.5f)
+        seg(0.6f, 1.2f); mark(1f, 0.5f, 0.5f)
+        var n = 3                                           // half mils from 1.5
+        while (n * 0.5f < end - 0.01f) {
+            val d = n * 0.5f
+            val inFine = !up && d > end - 1f + 0.01f        // the last mil has its own ticks
+            if (!inFine) {
+                if (up || d < end - 1f - 0.01f) seg(d - 0.2f, d + 0.2f)
+                val l = if (n % 2 == 0) whole else half
+                if (windage) mark(d, 0f, l)
+                else if (!(up && ffp && n == 9)) mark(d, l, l)
+            }
+            n++
+        }
+        if (up) seg(end - 0.18f, end) else seg(end - 1.2f, end)
+        if (windage) for (k in 1..4) mark(end - 1f + k * 0.2f, 0f, half)
+        else if (!up) for (k in 1..9) { if (k % 2 == 1) mark(end - 1f + k * 0.1f, 0f, 0.2f) else mark(end - 1f + k * 0.1f, 0.2f, 0f) }
+        val bar = if (windage || up) 0.5f else 1f
+        mark(end, bar, bar)
+        if (windage) {
+            pNum.textAlign = TextAlign.CENTER
+            for (v in listOf(2, 4)) cv.drawText(v.toString(), cx + ux * v * ppu, cy - 0.7f * ppu, pNum)
+        } else if (!up) {
+            pNum.textAlign = TextAlign.RIGHT
+            var v = 2
+            while (v < end && v < edgeU) { cv.drawText(v.toString(), cx - 0.86f * ppu, cy + v * ppu + numSz * 0.35f, pNum); v += 2 }
+        }
+        // Hollow pointed post: two edges 0.5 mil apart meeting at the tip, and a centre line.
+        if (!up) {
+            val tip = if (windage) reticle.postStart.toFloat() else end + 0.2f
+            if (tip < edgeU) {
+                val sh = (tip + 1f).coerceAtMost(edgeU)
+                val w = 0.25f * (sh - tip)
+                for (o in listOf(-1f, 1f)) {
+                    val ox = -uy * o * w * ppu; val oy = ux * o * w * ppu
+                    cv.drawLine(cx + ux * tip * ppu, cy + uy * tip * ppu, cx + ux * sh * ppu + ox, cy + uy * sh * ppu + oy, pPost)
+                    if (sh < edgeU) cv.drawLine(cx + ux * sh * ppu + ox, cy + uy * sh * ppu + oy, cx + ux * edgeU * ppu + ox, cy + uy * edgeU * ppu + oy, pPost)
+                }
+                seg(tip, edgeU)
+            }
+        }
+    }
+    // Ranging scale: the bar's middle is 3.5 mil right of and 3 mil below centre.
+    val bx = cx + 3.5f * ppu
+    val by = cy + 3f * ppu
+    cv.drawLine(bx - ppu, by, bx + ppu, by, pLine)
+    cv.drawLine(bx, by, bx, by - 2f * ppu, pLine)
+    val t = half * ppu
+    for (i in -10..10) {
+        val x = bx + i * 0.1f * ppu
+        when {
+            i == 0 || i == -10 || i == 10 -> cv.drawLine(x, by - 0.3f * ppu, x, by + 0.3f * ppu, pLine)
+            i % 2 != 0 -> cv.drawLine(x, by, x, by + t, pLine)
+            else -> cv.drawLine(x, by, x, by - t, pLine)
+        }
+    }
+    for (i in 1..20) {
+        val y = by - i * 0.1f * ppu
+        when {
+            i % 10 == 0 -> cv.drawLine(bx - 0.3f * ppu, y, bx + 0.3f * ppu, y, pLine)
+            i % 2 != 0 -> cv.drawLine(bx, y, bx + t, y, pLine)
+            else -> cv.drawLine(bx, y, bx - t, y, pLine)
+        }
+    }
+}
+
+/** Half-width, in mils, of the MIL-XT tree's row at [row] mils below centre (rows 1–4: 3, 5–8: 4, 9–12: 5). */
+internal fun milXtRowHalfWidth(row: Int): Int = 3 + ((row.coerceAtLeast(1) - 1) / 4).coerceAtMost(2)
+
+/**
+ * Nightforce MIL-XT (first focal plane, mils; ATACR, NX8 and NX6 F1 scopes). Measured from
+ * Nightforce's reticle sheet (nightforceoptics.com/content/files/products/MIL-XT-Reticle-Sheet-2026.pdf):
+ * the lettered diagram on p.2 scaled by its 0.2 mil tick pitch — the table then agrees
+ * (B .05 centre dot, D .2, E 1, G .5, H .2, I .6, L / N .05 and M .1 dots) — and the tree's
+ * full extent from the whole-reticle view on p.1.
+ *
+ * Layout: the MIL-C's stadia (see [drawNightforceMilScales]) with the windage scale running
+ * to 10 mil and the upper scale to 5, both numbered; below the windage stadia a tree — at
+ * every whole mil a row of dots 0.2 mil apart starting 0.4 mil from the stadia, 0.1 mil dots
+ * at whole mils and 0.05 mil dots between, reaching 3 mil either side on rows 1–4, 4 mil on
+ * rows 5–8 and 5 mil on rows 9–12 ([milXtRowHalfWidth]), numbered at both ends (large on the
+ * even rows); between the rows, 0.05 mil dots at the half mils. The sheet's whole-reticle
+ * view is cut off below row 12, so nothing lower is drawn.
+ */
+private fun drawNightforceMilXt(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
+) {
+    val lineW = (0.035f * ppu).coerceAtLeast(s * 0.6f)
+    val edgeU = (r + s * 4f) / ppu
+    drawNightforceMilScales(cv, cx, cy, ppu, s, reticle, lineW,
+        ends = listOf(10f, 10f, edgeU.coerceAtMost(12.6f), 5f), numbered = listOf(true, true, false, true))
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val small = (0.025f * ppu).coerceAtLeast(s * 0.45f)
+    val big   = (0.05f * ppu).coerceAtLeast(small * 1.7f)
+    val pNum = ChartPaint().apply { color = ChartColor.BLACK; bold = true }
+    for (row in 1..12) {
+        if (row > edgeU) break
+        val y = cy + row * ppu
+        val hw = milXtRowHalfWidth(row)
+        for (k in 2..hw * 5) for (sign in listOf(1f, -1f))
+            cv.drawCircle(cx + sign * k * 0.2f * ppu, y, if (k % 5 == 0) big else small, pFill)
+        // Sparse dots at the half mils of the half-row above this one.
+        val hwAbove = milXtRowHalfWidth(row - 1)
+        for (j in 0 until hwAbove) for (sign in listOf(1f, -1f))
+            cv.drawCircle(cx + sign * (j + 0.5f) * ppu, y - 0.5f * ppu, small, pFill)
+        pNum.textSize = ((if (row % 2 == 0) 0.4f else 0.2f) * ppu).coerceAtLeast(s * (if (row % 2 == 0) 5.5f else 4f))
+        val nx = (hw + 0.4f) * ppu
+        pNum.textAlign = TextAlign.CENTER
+        cv.drawText(row.toString(), cx + nx, y + pNum.textSize * 0.35f, pNum)
+        cv.drawText(row.toString(), cx - nx, y + pNum.textSize * 0.35f, pNum)
+    }
+}
+
+/**
  * Nightforce MIL-C (first focal plane, mils; ATACR, NX8 and NX6 F1 scopes). Measured from the
  * vector diagram on p.2 of Nightforce's reticle sheet
  * (nightforceoptics.com/content/files/products/MIL-C-Reticle-Sheet-2026.pdf), scaled by its
@@ -1441,41 +2254,9 @@ private fun drawNightforceMilC(
 ) {
     val lineW = (0.035f * ppu).coerceAtLeast(s * 0.6f)
     val pLine = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = lineW }
-    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
     val edgeU = (r + s * 4f) / ppu
-    val pitch = reticle.minorSpacing.toFloat()
-    val perMil = (reticle.majorSpacing / reticle.minorSpacing).roundToInt().coerceAtLeast(2)
-    val numSz = (0.2f * ppu).coerceAtLeast(s * 4.5f)
-    val pNum = ChartPaint().apply { color = ChartColor.BLACK; textSize = numSz; bold = true }
-    cv.drawCircle(cx, cy, (0.025f * ppu).coerceAtLeast(lineW * 0.8f), pFill)
-    for ((ux, uy) in RETICLE_ARMS) {
-        val end = if (uy > 0f) edgeU else 5f
-        cv.drawLine(cx + ux * 0.1f * ppu, cy + uy * 0.1f * ppu, cx + ux * end * ppu, cy + uy * end * ppu, pLine)
-        // "Side A" of a tick is up on the windage arms and left on the vertical ones.
-        val ax = if (uy == 0f) 0f else -1f
-        val ay = if (uy == 0f) -1f else 0f
-        var n = 1
-        while (n * pitch <= end + 0.001f) {
-            val px = n * pitch * ppu
-            val x = cx + ux * px; val y = cy + uy * px
-            val m = n % perMil
-            if (m == 0) {
-                val h = (0.3f * ppu).coerceAtLeast(lineW / 2f + s * 1.2f)
-                cv.drawLine(x + ax * h, y + ay * h, x - ax * h, y - ay * h, pLine)
-                val label = (n / perMil).toString()
-                if (uy == 0f) { pNum.textAlign = TextAlign.CENTER; cv.drawText(label, x, y - h - s * 1.5f, pNum) }
-                else if (uy > 0f) { pNum.textAlign = TextAlign.RIGHT; cv.drawText(label, x - h - s * 2f, y + numSz * 0.35f, pNum) }
-            } else {
-                val h = (0.2f * ppu).coerceAtLeast(lineW / 2f + s * 0.8f)
-                val middle = m == 2 || m == perMil - 2
-                // Windage arms: middle ticks up, outer ticks down. Vertical arms: outer ticks left, middle right.
-                val sign = if (uy == 0f) (if (middle) 1f else -1f) else (if (middle) -1f else 1f)
-                if (n == 1 && uy != 0f) cv.drawLine(x - 0.1f * ppu, y, x + 0.1f * ppu, y, pLine)
-                else cv.drawLine(x, y, x + ax * sign * (if (n == 1) h / 2f else h), y + ay * sign * (if (n == 1) h / 2f else h), pLine)
-            }
-            n++
-        }
-    }
+    drawNightforceMilScales(cv, cx, cy, ppu, s, reticle, lineW,
+        ends = listOf(5f, 5f, edgeU, 5f), numbered = listOf(true, true, true, false))
     // Pointed hollow posts left and right: two edges 0.4 mil apart meeting at the tip, and a centre line.
     val tip = reticle.postStart.toFloat() * ppu
     val full = tip + 0.8f * ppu
@@ -1503,6 +2284,52 @@ private fun drawNightforceMilC(
     }
 }
 
+// Primary Arms ACSS Nova 5.56/.308 (SLx 1-6x24 SFP Gen IV), MOA at 6x — measured; see drawPaAcssNova().
+private val PA_NOVA_SMALL_HASHES = listOf(1.75f, 4.72f, 7.89f, 11.71f, 16.31f)   // 250, 350 … 650 yd
+private val PA_NOVA_LEADS = listOf(5.83f to 1.0f, 11.32f to 1.5f)                 // 3 and 6 mph: distance to height
+private const val PA_NOVA_LINE        = 0.63f
+private const val PA_NOVA_POST        = 1.5f
+private const val PA_NOVA_BOTTOM_POST = 19.06f
+private const val PA_NOVA_DOT_DIA     = 1.26f
+
+/**
+ * Primary Arms ACSS Nova 5.56/.308 (SLx 1-6x24 SFP Gen IV; second focal plane — the manual:
+ * "your auto-ranging and holds are for MAX MAGNIFICATION ONLY", drawing "shown at 6x").
+ * No subtension table is published, so it is measured from the vector drawing of the
+ * reticle manual (p.3, linked from the product page) and scaled by the ranging stadia: the
+ * four large hashes are 18 in wide at 300, 400, 500 and 600 yd, and all four give the same
+ * scale to 0.3%. The 400 / 500 / 600 yd depths that result match the ACSS Raptor's.
+ *
+ * Layout: fibre centre dot (the 50 / 200 yd zero); a 0.63 MOA wire crosshair; large hashes at
+ * holdoverMarks (300–600 yd, half-widths windageMarks) with 1 MOA hashes at the 50 yd steps
+ * between (250 … 650 yd); 1.5 MOA posts from postStart (17.1 MOA) left, right and top — the
+ * post tips are the 9 mph lead — and from 19.1 MOA below, the 700 yd hold; lead bars at 5.8
+ * (3 mph) and 11.3 MOA (6 mph) on the windage wire.
+ */
+private fun drawPaAcssNova(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
+) {
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val lineW = (PA_NOVA_LINE * ppu).coerceAtLeast(s * 0.9f)
+    val heavy = (PA_NOVA_POST * ppu).coerceAtLeast(lineW * 1.8f)
+    val edge = r + s * 4f
+    for ((ux, uy) in RETICLE_ARMS) {
+        val tip = (if (uy > 0f) PA_NOVA_BOTTOM_POST else reticle.postStart.toFloat()) * ppu
+        drawPlexArm(cv, cx, cy, ux, uy, lineW, listOf(tip to lineW / 2f, tip + (heavy - lineW) / 2f to heavy / 2f, edge to heavy / 2f), edge)
+    }
+    val half = lineW / 2f
+    for ((d, hgt) in PA_NOVA_LEADS) for (sign in listOf(1f, -1f)) {
+        val x = cx + sign * d * ppu
+        cv.drawRect(x - half, cy - hgt * ppu / 2f, x + half, cy + hgt * ppu / 2f, pFill)
+    }
+    for (d in PA_NOVA_SMALL_HASHES) cv.drawRect(cx - 0.51f * ppu, cy + d * ppu - half, cx + 0.51f * ppu, cy + d * ppu + half, pFill)
+    reticle.holdoverMarks.forEachIndexed { i, d ->
+        val w = (reticle.windageMarks.getOrNull(i) ?: 1.5).toFloat() * ppu
+        cv.drawRect(cx - w, cy + d.toFloat() * ppu - half, cx + w, cy + d.toFloat() * ppu + half, pFill)
+    }
+    cv.drawCircle(cx, cy, (PA_NOVA_DOT_DIA * ppu / 2f).coerceAtLeast(lineW * 0.9f), pFill)
+}
+
 // Primary Arms ACSS Raptor 5.56 (SLx 3x MicroPrism) — measured, MOA; see drawPaAcssRaptor().
 private const val PA_RAPTOR_CHEV_H      = 2.85f    // chevron tip to base
 private const val PA_RAPTOR_CHEV_APEX   = 1.27f    // tip to the inner apex
@@ -1526,12 +2353,18 @@ private val PA_RAPTOR_WIND_DOTS = listOf(listOf(4.29f), listOf(2.79f, 5.58f), li
  * from just under the chevron to the last hash, with hashes at holdoverMarks (the 400, 500
  * and 600 yd holds; windageMarks = their half-widths) and wind dots either side of them.
  * No crosshair.
+ *
+ * The SLx 1-6x24 FFP Gen III carries the same chevron, stadia and wind dots (its manual's
+ * drawing, scaled by its own 18 in marks, puts every hash and dot on the prism's values to
+ * 0.3%) inside a larger, thicker horseshoe: band 13.87 to 17.90 MOA, so that preset sets
+ * majorSpacing 15.89 and postStart = the band's thickness, 4.03 (0 = the prism's 3.5).
  */
 private fun drawPaAcssRaptor(
     cv: ChartCanvas, cx: Float, cy: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
 ) {
     val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
-    drawRingArcs(cv, cx, cy, reticle.majorSpacing.toFloat() * ppu, (PA_RAPTOR_RING_THICK * ppu).coerceAtLeast(s * 2f),
+    val ringThick = if (reticle.postStart > 0.0) reticle.postStart.toFloat() else PA_RAPTOR_RING_THICK
+    drawRingArcs(cv, cx, cy, reticle.majorSpacing.toFloat() * ppu, (ringThick * ppu).coerceAtLeast(s * 2f),
         listOf(135f to 270f))
     val hw = reticle.minorSpacing.toFloat() * ppu
     val h = PA_RAPTOR_CHEV_H * ppu
@@ -1552,6 +2385,894 @@ private fun drawPaAcssRaptor(
         for (x in PA_RAPTOR_WIND_DOTS.getOrNull(i).orEmpty()) {
             cv.drawCircle(cx + x * ppu, y, dotR, pFill); cv.drawCircle(cx - x * ppu, y, dotR, pFill)
         }
+    }
+}
+
+/**
+ * Primary Arms ACSS Griffin X MIL, as etched in the SLx 3x MicroPrism (fixed 3×; mils).
+ * Primary Arms publishes no subtension table; the reticle manual's vector drawing (p.2) is
+ * scaled by its own mil grid — the dots are 1 mil apart, and with the chevron's tip as the
+ * origin every one lands on a whole mil.
+ *
+ * Layout: a chevron, tip up, 0.82 mil tall with legs at 45° (minorSpacing = half-width); a
+ * horseshoe centred on the tip, 4.24 to 5.66 mil in radius (majorSpacing = centreline), open
+ * 45° either side of straight down; a 0.14 mil post from 1 to 10 mil below the tip with a
+ * hash at every mil from 2 — 1.25, 1.0 and 0.84 mil wide at 2, 3 and 4 mil (an 18 in target
+ * at 400, 500 and 600 yd), 0.5 mil from 6 to 9, and 1 mil with barbell ends at 5 and 10; and
+ * a grid of 0.22 mil dots at whole mils — two either side on rows 2 and 3, three on row 4,
+ * four on rows 5 to 10.
+ */
+private fun drawPaAcssGriffinXMil(
+    cv: ChartCanvas, cx: Float, cy: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
+) {
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    drawRingArcs(cv, cx, cy, reticle.majorSpacing.toFloat() * ppu, (1.42f * ppu).coerceAtLeast(s * 2f), listOf(135f to 270f))
+    val hw = reticle.minorSpacing.toFloat() * ppu
+    val apex = 0.49f * ppu
+    cv.drawPath(ChartPath().apply {
+        moveTo(cx, cy); lineTo(cx + hw, cy + hw); lineTo(cx + hw - apex, cy + hw); lineTo(cx, cy + apex)
+        lineTo(cx - hw + apex, cy + hw); lineTo(cx - hw, cy + hw); close()
+    }, pFill)
+    val half = (0.072f * ppu).coerceAtLeast(s * 0.5f)
+    cv.drawPath(ChartPath().apply {
+        moveTo(cx, cy + 1f * ppu); lineTo(cx + half, cy + 1f * ppu + half); lineTo(cx + half, cy + 10f * ppu + half)
+        lineTo(cx - half, cy + 10f * ppu + half); lineTo(cx - half, cy + 1f * ppu + half); close()
+    }, pFill)
+    val dotR = (0.11f * ppu).coerceAtLeast(s * 0.8f)
+    for (row in 2..10) {
+        val y = cy + row * ppu
+        val w = when (row) { 2 -> 0.625f; 3 -> 0.5f; 4 -> 0.42f; 5, 10 -> 0.5f; else -> 0.25f } * ppu
+        cv.drawRect(cx - w, y - half, cx + w, y + half, pFill)
+        if (row == 5 || row == 10) for (sign in listOf(-1f, 1f)) {
+            val x = cx + sign * w
+            cv.drawRect(minOf(x, x - sign * 0.11f * ppu), y - 0.125f * ppu, maxOf(x, x - sign * 0.11f * ppu), y + 0.125f * ppu, pFill)
+        }
+        val cols = when (row) { 2, 3 -> 2; 4 -> 3; else -> 4 }
+        for (c in 1..cols) { cv.drawCircle(cx + c * ppu, y, dotR, pFill); cv.drawCircle(cx - c * ppu, y, dotR, pFill) }
+    }
+}
+
+/**
+ * A chevron, tip up at ([cx], [cy]), whose legs — [leg] long on the outside, [thick] thick and
+ * [halfAngle]° from the vertical — are cut square at their ends (Primary Arms' small "G2"
+ * chevrons; the older ACSS chevrons are cut level).
+ */
+private fun squareCutChevron(cx: Float, cy: Float, leg: Float, thick: Float, halfAngle: Float = 41.2f): ChartPath {
+    val a = halfAngle * PI / 180.0
+    val sn = kotlin.math.sin(a).toFloat(); val cs = kotlin.math.cos(a).toFloat()
+    val ox = leg * sn; val oy = leg * cs                    // outer corner of a leg's end
+    val ix = ox - thick * cs; val iy = oy + thick * sn      // inner corner
+    return ChartPath().apply {
+        moveTo(cx, cy); lineTo(cx + ox, cy + oy); lineTo(cx + ix, cy + iy); lineTo(cx, cy + thick / sn)
+        lineTo(cx - ix, cy + iy); lineTo(cx - ox, cy + oy); close()
+    }
+}
+
+/**
+ * The heavy outer bars of Primary Arms' PLxC 1-8x24 "G2" reticles, in mils: 0.87 mil bars
+ * left and right from [sideStart] and below from [bottomStart], marked every 5 mil — on the
+ * side bars a 0.42 mil tab hanging 0.5 mil below (1 mil at the tens), on the bottom bar a
+ * cross piece 1.86 mil wide (2.86 at the tens). Nothing above centre. Measured from the "8X
+ * Magnification" views of both reticle manuals, which agree.
+ */
+private fun drawPaG2OuterBars(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, sideStart: Float, bottomStart: Float
+) {
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val edge = r + s * 4f
+    val half = 0.435f * ppu
+    val mark = 0.21f * ppu
+    for (sign in listOf(-1f, 1f)) {
+        val x0 = cx + sign * sideStart * ppu; val x1 = cx + sign * edge
+        cv.drawRect(minOf(x0, x1), cy - half, maxOf(x0, x1), cy + half, pFill)
+    }
+    cv.drawRect(cx - half, cy + bottomStart * ppu, cx + half, cy + edge, pFill)
+    var m = 5
+    while (m * ppu < edge) {
+        val tens = m % 10 == 0
+        if (m > sideStart + 0.5f) for (sign in listOf(-1f, 1f)) {
+            val x = cx + sign * m * ppu
+            cv.drawRect(x - mark, cy, x + mark, cy + (if (tens) 1.43f else 0.935f) * ppu, pFill)
+        }
+        if (m > bottomStart + 0.5f) {
+            val w = (if (tens) 1.43f else 0.93f) * ppu
+            cv.drawRect(cx - w, cy + m * ppu - mark, cx + w, cy + m * ppu + mark, pFill)
+        }
+        m += 5
+    }
+}
+
+// Primary Arms ACSS Raptor 5.56/.308 Y G2 — measured, mils; see drawPaAcssRaptorG2().
+private val PA_RAPTOR_G2_LEADS = listOf(1.70f to 0.285f, 3.30f to 0.36f, 5.00f to 0.44f)   // moving-target dots: distance, diameter
+private val PA_RAPTOR_G2_BARS  = listOf(1.215f, 1.385f, 1.62f, 1.94f, 2.43f, 3.24f)        // half-heights of the bars at 6–11 mil
+private val PA_RAPTOR_G2_TICKS = listOf(1.38f, 2.30f, 3.42f, 4.77f, 6.40f)                 // ticks between the BDC hashes
+private val PA_RAPTOR_G2_WIND  = listOf(0.625f, 0.82f, 1.05f, 1.31f, 1.57f)                // 5 mph dot on each row; 10 mph is twice as far
+private val PA_RAPTOR_G2_NUM_X = listOf(1.88f, 3.14f, 4.72f)                               // where the 4 / 6 / 8 beside the rows sit
+
+/**
+ * Primary Arms ACSS Raptor 5.56/.308 Y G2, as etched in the PLxC 1-8x24 FFP (first focal
+ * plane; drawn in mils). Primary Arms publishes no subtension table; its reticle manual's
+ * drawings are vector art, scaled here by the ranging ladders, whose bars are 1 mil apart
+ * (the manual marks the innermost one "6 MILs"). At that scale every auto-ranging feature
+ * checks out: the five BDC hashes are 18 in wide at 400–800 yd and the ladder's bars 5 ft 10 in
+ * tall at 800–300 yd, all within half a percent.
+ *
+ * Layout: a small chevron, tip up — the tip is the aiming point — inside a horseshoe 0.94 to
+ * 1.25 mil in radius (majorSpacing = centreline), open 42° either side of straight down;
+ * three moving-target dots either side at 1.7 / 3.3 / 5 mil; ranging ladders from 6 to 11 mil
+ * — a 0.11 mil line crossed by bars of growing height, the last with a tick at every mil —
+ * then heavy bars from postStart (12 mil). Below, a 0.11 mil stadia from 0.94 mil (300 yd)
+ * to the 800 yd hash, with a hash at each holdoverMarks depth (windageMarks = half-widths), a
+ * short tick between hashes, 5 and 10 mph wind dots either side of each hash, and "4", "6",
+ * "8" beside the 400, 600 and 800 yd rows; the heavy bottom bar starts at 8.36 mil. Nothing
+ * above centre. The manual's 8× view shows a field about 24 mil in radius; vertExtent is a
+ * close-up of the part holdovers reach.
+ */
+private fun drawPaAcssRaptorG2(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
+) {
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val line = (0.055f * ppu).coerceAtLeast(s * 0.5f)                // half of the 0.11 mil lines
+    val numSz = (0.85f * ppu).coerceAtLeast(s * 5f)
+    val pNum = ChartPaint().apply { color = ChartColor.BLACK; textSize = numSz; bold = true; textAlign = TextAlign.CENTER }
+    drawRingArcs(cv, cx, cy, reticle.majorSpacing.toFloat() * ppu, (0.318f * ppu).coerceAtLeast(s * 1.6f),
+        listOf(131.9f to 276.3f))
+    cv.drawPath(squareCutChevron(cx, cy, reticle.minorSpacing.toFloat() / 0.659f * ppu, 0.117f * ppu), pFill)
+    for (sign in listOf(-1f, 1f)) {
+        for ((d, dia) in PA_RAPTOR_G2_LEADS) cv.drawCircle(cx + sign * d * ppu, cy, (dia * ppu / 2f).coerceAtLeast(s * 0.9f), pFill)
+        val x0 = cx + sign * 6f * ppu; val x1 = cx + sign * 11.22f * ppu
+        cv.drawRect(minOf(x0, x1), cy - line, maxOf(x0, x1), cy + line, pFill)
+        PA_RAPTOR_G2_BARS.forEachIndexed { i, h ->
+            val x = cx + sign * (6 + i) * ppu
+            cv.drawRect(x - line, cy - h * ppu, x + line, cy + h * ppu, pFill)
+            // every other bar is numbered with its range in hundreds of yards: 8, 6, 4
+            if (i % 2 == 0) cv.drawText((8 - i).toString(), x, cy - (h + 0.34f) * ppu, pNum)
+        }
+        val xe = cx + sign * 11f * ppu
+        for (n in -3..3) cv.drawRect(minOf(xe, x1), cy + n * ppu - line, maxOf(xe, x1), cy + n * ppu + line, pFill)
+        cv.drawText("10", cx + sign * 10f * ppu, cy + 2.83f * ppu + numSz * 0.72f, pNum)
+    }
+    val marks = reticle.holdoverMarks.map { it.toFloat() }
+    if (marks.isNotEmpty()) {
+        val top = cy + 0.94f * ppu; val bottom = cy + marks.last() * ppu + line
+        cv.drawPath(ChartPath().apply {
+            moveTo(cx, top); lineTo(cx + line, top + line); lineTo(cx + line, bottom)
+            lineTo(cx - line, bottom); lineTo(cx - line, top + line); close()
+        }, pFill)
+    }
+    for (d in PA_RAPTOR_G2_TICKS) cv.drawRect(cx - 0.14f * ppu, cy + d * ppu - line, cx + 0.14f * ppu, cy + d * ppu + line, pFill)
+    val dotR = (0.118f * ppu).coerceAtLeast(s * 0.8f)
+    pNum.textSize = (0.8f * ppu).coerceAtLeast(s * 5f)
+    marks.forEachIndexed { i, d ->
+        val y = cy + d * ppu
+        val w = (reticle.windageMarks.getOrNull(i) ?: 0.5).toFloat() * ppu
+        cv.drawRect(cx - w, y - line, cx + w, y + line, pFill)
+        val wind = PA_RAPTOR_G2_WIND.getOrNull(i) ?: return@forEachIndexed
+        for (k in 1..2) { cv.drawCircle(cx + k * wind * ppu, y, dotR, pFill); cv.drawCircle(cx - k * wind * ppu, y, dotR, pFill) }
+        if (i % 2 == 0) {
+            val lx = (PA_RAPTOR_G2_NUM_X.getOrNull(i / 2) ?: (2f * wind + 0.62f)) * ppu
+            cv.drawText((4 + i).toString(), cx + lx, y + pNum.textSize * 0.36f, pNum)
+            cv.drawText((4 + i).toString(), cx - lx, y + pNum.textSize * 0.36f, pNum)
+        }
+    }
+    drawPaG2OuterBars(cv, cx, cy, r, ppu, s, reticle.postStart.toFloat(), 8.36f)
+    cv.drawText("10", cx - 2.65f * ppu, cy + 10f * ppu + pNum.textSize * 0.36f, pNum)
+}
+
+/** Dots either side of centre on row [row] (mils) of the ACSS Griffin MIL G2's grid. */
+internal fun griffinMilG2RowHalfWidth(row: Int): Int = when {
+    row < 2 || row > 14 -> 0
+    row == 2 -> 1
+    row <= 4 -> 3
+    row >= 7 && row % 2 == 1 -> 6
+    else -> 5
+}
+
+/**
+ * Primary Arms ACSS Griffin MIL G2, as etched in the PLxC 1-8x24 FFP (first focal plane,
+ * mils). No published subtension table: measured from the vector drawings of the reticle
+ * manual, scaled by the half-mil hashes of its own stadia (the manual numbers them 1–10) —
+ * the grid dots then sit on whole mils and the ranging bars are 5 ft 10 in at 600–300 yd.
+ *
+ * Layout: a small chevron, tip up, in a horseshoe 1.0 to 1.25 mil in radius (majorSpacing =
+ * centreline) open 42° either side of straight down. Left and right, a 0.11 mil stadia from
+ * 1.5 to 9 mil: a tick every half mil, longer at 2, 3 and 4, a barbell at 5, and ranging
+ * bars at 6, 7, 8 and 9 mil numbered 6 / 5 / 4 / 3 (hundreds of yards); heavy bars from
+ * postStart (10 mil). Below, a stadia from 1 to 14 mil with a tick every half mil and a hash
+ * at every mil — 1.25, 1.0 and 0.84 mil wide at 2, 3 and 4 mil, barbells at 5 and 10, 0.5 mil
+ * elsewhere — and a grid of 0.12 mil dots at whole mils ([griffinMilG2RowHalfWidth]: 1 either
+ * side on row 2, 3 on rows 3–4, then 5, with a sixth on the odd rows from 7), even rows
+ * numbered at both ends; the heavy bottom bar starts at 15 mil. Nothing above centre.
+ */
+private fun drawPaAcssGriffinMilG2(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
+) {
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val line = (0.057f * ppu).coerceAtLeast(s * 0.5f)
+    val numSz = (0.8f * ppu).coerceAtLeast(s * 5f)
+    val pNum = ChartPaint().apply { color = ChartColor.BLACK; textSize = numSz; bold = true; textAlign = TextAlign.CENTER }
+    drawRingArcs(cv, cx, cy, reticle.majorSpacing.toFloat() * ppu, (0.25f * ppu).coerceAtLeast(s * 1.6f),
+        listOf(131.8f to 276.5f))
+    cv.drawPath(squareCutChevron(cx, cy, reticle.minorSpacing.toFloat() / 0.659f * ppu, 0.112f * ppu), pFill)
+    val bars = listOf(1.62f, 1.94f, 2.43f, 3.24f)
+    for (sign in listOf(-1f, 1f)) {
+        val x0 = cx + sign * 1.5f * ppu; val x1 = cx + sign * 9f * ppu + sign * line
+        cv.drawRect(minOf(x0, x1), cy - line, maxOf(x0, x1), cy + line, pFill)
+        for (n in 4..18) {
+            val x = cx + sign * n * 0.5f * ppu
+            val h = when {
+                n % 2 == 1 -> 0.18f
+                n == 10 -> 0.5f
+                n < 10 -> 0.33f
+                else -> bars[n / 2 - 6]
+            } * ppu
+            cv.drawRect(x - line, cy - h, x + line, cy + h, pFill)
+            if (n == 10) for (v in listOf(-1f, 1f)) {
+                val y = cy + v * h
+                cv.drawRect(x - 0.178f * ppu, minOf(y, y - v * 2f * line), x + 0.178f * ppu, maxOf(y, y - v * 2f * line), pFill)
+            }
+            if (n >= 12 && n % 2 == 0) cv.drawText((12 - n / 2).toString(), x, cy - h - 0.33f * ppu, pNum)
+        }
+        cv.drawText("10", cx + sign * 10f * ppu, cy + 1.42f * ppu + numSz * 0.72f, pNum)
+    }
+    val top = cy + 1f * ppu; val bottom = cy + 14f * ppu + line
+    cv.drawPath(ChartPath().apply {
+        moveTo(cx, top); lineTo(cx + line, top + line); lineTo(cx + line, bottom)
+        lineTo(cx - line, bottom); lineTo(cx - line, top + line); close()
+    }, pFill)
+    val dotR = (0.06f * ppu).coerceAtLeast(s * 0.75f)
+    for (n in 3..28) {
+        val y = cy + n * 0.5f * ppu
+        if (n % 2 == 1) { cv.drawRect(cx - 0.127f * ppu, y - line, cx + 0.127f * ppu, y + line, pFill); continue }
+        val row = n / 2
+        val w = when (row) { 2 -> 0.625f; 3 -> 0.5f; 4 -> 0.42f; 5, 10 -> 0.5f; else -> 0.25f } * ppu
+        cv.drawRect(cx - w, y - line, cx + w, y + line, pFill)
+        if (row == 5 || row == 10) for (sign in listOf(-1f, 1f)) {
+            val x = cx + sign * w
+            cv.drawRect(minOf(x, x - sign * 2f * line), y - 0.125f * ppu, maxOf(x, x - sign * 2f * line), y + 0.125f * ppu, pFill)
+        }
+        val cols = griffinMilG2RowHalfWidth(row)
+        for (col in 1..cols) { cv.drawCircle(cx + col * ppu, y, dotR, pFill); cv.drawCircle(cx - col * ppu, y, dotR, pFill) }
+        if (row % 2 == 0) {
+            val lx = (if (row <= 4) row.toFloat() else 6f) * ppu
+            cv.drawText(row.toString(), cx + lx, y + numSz * 0.36f, pNum)
+            cv.drawText(row.toString(), cx - lx, y + numSz * 0.36f, pNum)
+        }
+    }
+    drawPaG2OuterBars(cv, cx, cy, r, ppu, s, reticle.postStart.toFloat(), 15f)
+}
+
+/** Half-width, in mils, of the Athlon APMR tree's row at [row] mils (rows 1–3: 1, 4–5: 2, 6–7: 3, 8–9: 4). */
+internal fun apmrRowHalfWidth(row: Int): Int = if (row <= 3) 1 else (row / 2).coerceAtMost(4)
+
+/**
+ * Athlon APMR FFP IR MIL (Argos BTR GEN2; first focal plane). Measured from the vector
+ * diagram of Athlon's reticle manual
+ * (athlonoptics.com/storage/2021/05/Athlon-APMR-FFP-IR-MIL-Reticle-Manual-Argos-BTR-GEN2.pdf,
+ * p.3), scaled by the 18 mil span of its crosshair; the lettered table then agrees (A2 0.4
+ * post, B1–B3 hash lengths, C1 0.2 / C2 0.5 / C3 1 pitches, D1 0.05 and D2 0.1 dots).
+ *
+ * Layout: a crosshair 9 mil long each way with a hash every minorSpacing (0.5 mil) — 0.25 mil
+ * long at the halves, 0.5 at whole mils; on the left, right and lower arms the last 2 mil are
+ * in 0.2 mil ticks instead. 0.4 mil posts with pointed tips start at postStart (9.5 mil).
+ * Below the windage stadia a dot tree: a row at every mil from 1 to 9, dots 0.2 mil apart
+ * starting 0.4 mil out (0.1 mil at whole mils, 0.05 between), 1 mil wide either side on
+ * rows 1–3, then 2, 3 and 4 mil ([apmrRowHalfWidth]). Even mils are numbered (rows 4, 6, 8 of the tree).
+ */
+private fun drawAthlonApmr(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
+) {
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val lineW = (0.03f * ppu).coerceAtLeast(s * 0.6f)
+    val pLine = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = lineW }
+    val edge = r + s * 4f
+    val numSz = (0.35f * ppu).coerceAtLeast(s * 4.5f)
+    val pNum = ChartPaint().apply { color = ChartColor.BLACK; textSize = numSz; bold = true }
+    val heavy = (0.4f * ppu).coerceAtLeast(lineW * 2f)
+    for ((ux, uy) in RETICLE_ARMS) {
+        cv.drawLine(cx, cy, cx + ux * 9f * ppu, cy + uy * 9f * ppu, pLine)
+        fun hash(d: Float, len: Float) {
+            val h = (len * ppu / 2f).coerceAtLeast(lineW / 2f + s * 0.6f)
+            val px = d * ppu
+            cv.drawLine(cx + ux * px - uy * h, cy + uy * px + ux * h, cx + ux * px + uy * h, cy + uy * px - ux * h, pLine)
+        }
+        val fineEnd = uy >= 0f                      // every arm but the upper one ends in 0.2 mil ticks
+        for (n in 1..18) {
+            val d = n * 0.5f
+            if (fineEnd && d > 7f && n % 2 == 1) continue
+            hash(d, if (n % 2 == 0) 0.5f else 0.25f)
+        }
+        if (fineEnd) for (k in 36..44) if (k % 5 != 0) hash(k * 0.2f, 0.3f)
+        val tip = reticle.postStart.toFloat() * ppu
+        if (tip < edge) drawPlexArm(cv, cx, cy, ux, uy, 0f, listOf(tip to 0f, tip + heavy to heavy / 2f, edge to heavy / 2f), edge, tip)
+        var v = 2
+        while (v <= 8) {
+            val px = v * ppu
+            if (uy == 0f) { pNum.textAlign = TextAlign.CENTER; cv.drawText(v.toString(), cx + ux * px, cy + 0.45f * ppu + numSz, pNum) }
+            else if (uy < 0f) { pNum.textAlign = TextAlign.LEFT; cv.drawText(v.toString(), cx + 0.75f * ppu, cy - px + numSz * 0.35f, pNum) }
+            v += 2
+        }
+    }
+    val small = (0.025f * ppu).coerceAtLeast(s * 0.45f)
+    val big   = (0.05f * ppu).coerceAtLeast(small * 1.7f)
+    pNum.textAlign = TextAlign.RIGHT
+    for (row in 1..9) {
+        val y = cy + row * ppu
+        val hw = apmrRowHalfWidth(row)
+        for (k in 2..hw * 5) for (sign in listOf(1f, -1f))
+            cv.drawCircle(cx + sign * k * 0.2f * ppu, y, if (k % 5 == 0) big else small, pFill)
+        if (row % 2 == 0 && row >= 4) cv.drawText(row.toString(), cx - (hw + 0.3f) * ppu, y + numSz * 0.35f, pNum)
+    }
+}
+
+/**
+ * Athlon APRS2 FFP MIL (Midas TAC 6-24x50 and 4-16x44) and APRS3 FFP MIL (Midas TAC HD
+ * 5-25x56) — first focal plane, mils. Measured from the vector diagrams of Athlon's reticle
+ * manuals (athlonoptics.com/storage/…/Athlon-APRS2-FFP-MIL-Reticle-Manual-Midas-TAC.pdf and
+ * …-APRS3-…, p.3 of each), scaled by the 1 mil hash pitch; the lettered tables then agree
+ * (A2 0.4 post, B1 0.1 / B2 0.18 / B3 0.4 / B4 0.15 hashes, C1 0.2 / C2 0.5 / C3 1 pitches,
+ * D1 0.05 and D2 0.1 dots). The two share their stadia mark for mark; the APRS3 adds a tree.
+ *
+ * Stadia: floating centre dot, arms from 0.2 mil; 0.4 mil hashes at whole mils. The windage
+ * arms are in 0.2 mil ticks out to 6 mil, then 0.15 mil half-mil ticks above the line to
+ * 9 mil; the vertical arms are in 0.2 mil ticks over their first mil and otherwise carry
+ * half-mil ticks on the right — up to 9 mil, and down to 7, where 0.2 mil ticks resume to
+ * the end at 10. Square 0.4 mil posts start half a mil beyond each scale. Even mils are
+ * numbered. APRS3 tree: a row at every mil from 1 to 10 — dots 0.2 mil apart starting
+ * 0.4 mil out, 0.1 mil at whole mils and 0.05 between — reaching 1 mil either side on rows
+ * 1–3, then 2, 3 and 4 ([apmrRowHalfWidth]: the Argos APMR's tree with a tenth row).
+ */
+private fun drawAthlonAprs(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int,
+    rows: (Int) -> Int = { 0 }, postThick: Float = 0.4f, everyRow: Boolean = false
+) {
+    val tree = rows(1) > 0
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val lineW = (0.03f * ppu).coerceAtLeast(s * 0.6f)
+    val pLine = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = lineW }
+    val edge = r + s * 4f
+    val numSz = (0.26f * ppu).coerceAtLeast(s * 4.5f)
+    val pNum = ChartPaint().apply { color = ChartColor.BLACK; textSize = numSz; bold = true }
+    fun len(units: Float) = (units * ppu).coerceAtLeast(lineW / 2f + s * 0.7f)
+    cv.drawCircle(cx, cy, (0.025f * ppu).coerceAtLeast(lineW * 0.8f), pFill)
+    for ((ux, uy) in RETICLE_ARMS) {
+        val windage = uy == 0f
+        val down = uy > 0f
+        val end = if (down) 10f else 9f
+        cv.drawLine(cx + ux * 0.2f * ppu, cy + uy * 0.2f * ppu, cx + ux * end * ppu, cy + uy * end * ppu, pLine)
+        fun fine(d: Float) = if (windage) d < 6.01f else d < 1.01f || (down && d > 6.99f)
+        // [a] towards the top / left, [b] towards the bottom / right.
+        fun mark(d: Float, a: Float, b: Float) {
+            val x = cx + ux * d * ppu; val y = cy + uy * d * ppu
+            val fa = if (a > 0f) len(a) else 0f; val fb = if (b > 0f) len(b) else 0f
+            if (windage) cv.drawLine(x, y - fa, x, y + fb, pLine) else cv.drawLine(x - fa, y, x + fb, y, pLine)
+        }
+        var i = 1                                           // fifths of a mil
+        while (i * 0.2f <= end + 0.001f) {
+            val d = i * 0.2f
+            if (i % 5 == 0) mark(d, 0.2f, 0.2f)
+            else if (fine(d)) { if (i == 1) mark(d, 0.05f, 0.05f) else mark(d, 0.09f, 0.09f) }
+            i++
+        }
+        var n = 1                                           // half mils outside the fine sections
+        while (n + 0.5f < end) {
+            val d = n + 0.5f
+            if (!fine(d)) { if (windage) mark(d, 0.15f, 0f) else mark(d, 0f, 0.15f) }
+            n++
+        }
+        val post = (end + 0.5f) * ppu
+        val ph = (postThick / 2f * ppu).coerceAtLeast(lineW * 1.5f)
+        if (post < edge) {
+            if (windage) cv.drawRect(minOf(cx + ux * post, cx + ux * edge), cy - ph, maxOf(cx + ux * post, cx + ux * edge), cy + ph, pFill)
+            else cv.drawRect(cx - ph, minOf(cy + uy * post, cy + uy * edge), cx + ph, maxOf(cy + uy * post, cy + uy * edge), pFill)
+        }
+        for (v in listOf(2, 4, 6, 8)) {
+            if (windage) { pNum.textAlign = TextAlign.CENTER; cv.drawText(v.toString(), cx + ux * v * ppu, cy - 0.45f * ppu, pNum) }
+            else if (!(down && tree)) { pNum.textAlign = TextAlign.LEFT; cv.drawText(v.toString(), cx + 0.35f * ppu, cy + uy * v * ppu + numSz * 0.36f, pNum) }
+        }
+    }
+    if (!tree) return
+    val small = (0.025f * ppu).coerceAtLeast(s * 0.45f)
+    val big = (0.05f * ppu).coerceAtLeast(small * 1.7f)
+    pNum.textAlign = TextAlign.RIGHT
+    for (row in 1..10) {
+        val y = cy + row * ppu
+        val hw = rows(row)
+        for (k in 2..hw * 5) for (sign in listOf(1f, -1f))
+            cv.drawCircle(cx + sign * k * 0.2f * ppu, y, if (k % 5 == 0) big else small, pFill)
+        if (if (everyRow) row >= 2 else row % 2 == 0 && row <= 8)
+            cv.drawText(row.toString(), cx - (hw + (if (everyRow) 0.4f else 0.22f)) * ppu, y + numSz * 0.36f, pNum)
+    }
+}
+
+/** Half-width, in mils, of row [row] of the tree the Athlon APRS1 and APRS6 share (1; 2, 2, 2; 3, 3, 3; 4, 4, 4). */
+internal fun aprs6RowHalfWidth(row: Int): Int = if (row in 1..10) (row + 4) / 3 else 0
+
+/** Half-width, in mils, of row [row] of the Athlon APRS11 / APRS13 / APRS15 tree (1; 2, 2; 3, 3; 4, 4; 5, 5; 6). */
+internal fun aprs11RowHalfWidth(row: Int): Int = if (row in 1..10) row / 2 + 1 else 0
+
+/** What tells Athlon's 0.2 mil "ladder" reticles apart, in mils — see [drawAthlonMilLadder]. */
+private class AthlonLadder(
+    val side: Float, val up: Float, val down: Float,    // length of the graduated arms
+    val postThick: Float, val topPost: Boolean,
+    val postGap: Float = 0.5f,                          // from the end of a scale to its post
+    val sideGap: Float = 0.22f,                         // where the windage arms begin; the vertical ones begin 0.22 out
+    val tenthsFrom: Float = 0f,                         // windage and upper arms: 0.1 mil ticks from here on (0 = never)
+    val startCap: Boolean = false,                      // a small cap where each arm begins
+    val numberStep: Int = 2,                            // windage and upper arms numbered every this many mils …
+    val numbersBelow: Boolean = false,                  // … above the windage line, or below it
+    val rows: (Int) -> Int = { 0 },                     // dots either side of the tree's row n, in mils
+    val rowNumbersBoth: Boolean = true                  // even rows numbered at both ends, or on the left only
+)
+
+private val ATHLON_APRS6 = AthlonLadder(side = 8f, up = 8f, down = 10f, postThick = 0.3f, topPost = false,
+    numberStep = 4, numbersBelow = true, rows = ::aprs6RowHalfWidth, rowNumbersBoth = false)
+private val ATHLON_APRS11 = AthlonLadder(side = 10f, up = 8f, down = 10f, postThick = 0.16f, topPost = true,
+    postGap = 0.42f, sideGap = 0.42f, rows = ::aprs11RowHalfWidth)
+private val ATHLON_APRS13 = AthlonLadder(side = 10f, up = 8f, down = 10f, postThick = 0.16f, topPost = false,
+    tenthsFrom = 6f, startCap = true, rows = ::aprs11RowHalfWidth)
+private val ATHLON_APRS14 = AthlonLadder(side = 10f, up = 8f, down = 10f, postThick = 0.16f, topPost = false,
+    tenthsFrom = 6f, startCap = true)
+
+/**
+ * Athlon's first-focal-plane mil reticles with a tick every 0.2 mil on every arm: APRS6
+ * (Helos BTR GEN2, Ares ETR UHD, Cronus BTR GEN2, Midas TAC HD), APRS11 (Argos BTR GEN3),
+ * APRS13 (Ares BTR GEN3) / APRS15 (Midas TAC GEN2) and APRS14 (Midas TAC GEN2). Each was
+ * measured from the vector diagram on p.3 of its own reticle manual, scaled by the 0.2 mil
+ * tick pitch; the lettered tables then agree (B1 0.18 / B2 0.35 / B3 0.55 hashes, C1 0.2
+ * pitch, D1 0.05 and D2 0.1 dots). They share this much: a floating centre dot; ticks 0.16
+ * mil long every 0.2 mil from 0.4, 0.32 at odd mils and 0.55 at even ones; and, where there
+ * is a tree, a row at every mil below centre of dots 0.2 mil apart starting 0.4 mil out
+ * (0.1 mil at whole mils, 0.05 between). What differs is in [AthlonLadder]:
+ * - APRS6: windage and upper arms 8 mil, lower arm 10; 0.3 mil posts half a mil beyond the
+ *   windage and lower scales (0.4 / 0.6 on some scopes), none above; 4 and 8 numbered, below
+ *   the windage line; tree rows 1 / 2, 2, 2 / 3, 3, 3 / 4, 4, 4 mil wide either side, even
+ *   rows numbered on the left. The four manuals show the same marks.
+ * - APRS11: windage arms from 0.42 to 10 mil, upper arm 8, lower 10; 0.16 mil posts on all
+ *   four arms 0.42 mil beyond the scales; even mils numbered above the line; tree rows
+ *   1 / 2, 2 / 3, 3 / 4, 4 / 5, 5 / 6 mil, even rows numbered at both ends.
+ * - APRS13 and APRS15: as the APRS11, but each arm begins 0.22 mil out with a small cap, the
+ *   windage and upper arms are in 0.1 mil ticks from 6 mil out, the posts start half a mil
+ *   beyond and there is none above. The two manuals' diagrams agree mark for mark.
+ * - APRS14: the APRS13's stadia with no tree; the lower arm is numbered instead.
+ * Breaks in the manuals' stadia where a dimension arrow crosses them are not part of the
+ * reticle and are not drawn.
+ */
+private fun drawAthlonMilLadder(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, spec: AthlonLadder
+) {
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val lineW = (0.03f * ppu).coerceAtLeast(s * 0.6f)
+    val pLine = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = lineW }
+    val edge = r + s * 4f
+    val numSz = (0.26f * ppu).coerceAtLeast(s * 4.5f)
+    val pNum = ChartPaint().apply { color = ChartColor.BLACK; textSize = numSz; bold = true }
+    val tree = spec.rows(1) > 0
+    fun len(units: Float) = (units * ppu).coerceAtLeast(lineW / 2f + s * 0.7f)
+    cv.drawCircle(cx, cy, (0.025f * ppu).coerceAtLeast(lineW * 0.8f), pFill)
+    for ((ux, uy) in RETICLE_ARMS) {
+        val windage = uy == 0f
+        val down = uy > 0f
+        val end = if (windage) spec.side else if (down) spec.down else spec.up
+        val start = if (windage) spec.sideGap else 0.22f
+        cv.drawLine(cx + ux * start * ppu, cy + uy * start * ppu, cx + ux * end * ppu, cy + uy * end * ppu, pLine)
+        fun mark(d: Float, half: Float) {
+            val x = cx + ux * d * ppu; val y = cy + uy * d * ppu; val h = len(half)
+            cv.drawLine(x - uy * h, y + ux * h, x + uy * h, y - ux * h, pLine)
+        }
+        if (spec.startCap) mark(start, 0.04f)
+        val tenths = spec.tenthsFrom > 0f && !down
+        var n = 4                                           // tenths of a mil
+        while (n * 0.1f <= end + 0.001f) {
+            val d = n * 0.1f
+            when {
+                n % 20 == 0 -> mark(d, 0.275f)
+                n % 10 == 0 -> mark(d, 0.16f)
+                n % 2 == 0 || (tenths && d > spec.tenthsFrom) -> mark(d, 0.08f)
+            }
+            n++
+        }
+        if (windage || down || spec.topPost) {
+            val post = (end + spec.postGap) * ppu
+            val ph = (spec.postThick / 2f * ppu).coerceAtLeast(lineW * 1.5f)
+            if (post < edge) {
+                if (windage) cv.drawRect(minOf(cx + ux * post, cx + ux * edge), cy - ph, maxOf(cx + ux * post, cx + ux * edge), cy + ph, pFill)
+                else cv.drawRect(cx - ph, minOf(cy + uy * post, cy + uy * edge), cx + ph, maxOf(cy + uy * post, cy + uy * edge), pFill)
+            }
+        }
+        var v = spec.numberStep
+        while (v <= end + 0.001f) {
+            if (windage) {
+                pNum.textAlign = TextAlign.CENTER
+                cv.drawText(v.toString(), cx + ux * v * ppu, if (spec.numbersBelow) cy + 0.5f * ppu + numSz * 0.75f else cy - 0.45f * ppu, pNum)
+            } else if (!(down && tree)) {
+                pNum.textAlign = TextAlign.LEFT
+                cv.drawText(v.toString(), cx + 0.42f * ppu, cy + uy * v * ppu + numSz * 0.36f, pNum)
+            }
+            v += spec.numberStep
+        }
+    }
+    if (!tree) return
+    val small = (0.025f * ppu).coerceAtLeast(s * 0.45f)
+    val big = (0.05f * ppu).coerceAtLeast(small * 1.7f)
+    var row = 1
+    while (spec.rows(row) > 0) {
+        val y = cy + row * ppu
+        val hw = spec.rows(row)
+        for (k in 2..hw * 5) for (sign in listOf(1f, -1f))
+            cv.drawCircle(cx + sign * k * 0.2f * ppu, y, if (k % 5 == 0) big else small, pFill)
+        if (row % 2 == 0) {
+            pNum.textAlign = TextAlign.RIGHT
+            cv.drawText(row.toString(), cx - (hw + 0.22f) * ppu, y + numSz * 0.36f, pNum)
+            if (spec.rowNumbersBoth) {
+                pNum.textAlign = TextAlign.LEFT
+                cv.drawText(row.toString(), cx + (hw + 0.22f) * ppu, y + numSz * 0.36f, pNum)
+            }
+        }
+        row++
+    }
+}
+
+/**
+ * Athlon APRS10 FFP IR MIL (Talos BTR GEN2; first focal plane). Measured from the vector
+ * diagram of Athlon's reticle manual (p.3), scaled by its half-mil tick pitch; the lettered
+ * table then agrees (A2 0.4 post, B2 0.25 / B3 0.4 hashes, C1 0.2 / C2 0.5 / C3 1 pitches,
+ * D1 0.1 and D2 0.05 dots).
+ *
+ * Layout: a centre dot with the arms starting a quarter mil out; windage and lower arms
+ * 9 mil long with a 0.4 mil hash at every mil, a 0.25 mil tick at the half mils out to 6.5,
+ * and 0.2 mil ticks from 7 to 9; 0.4 mil posts from 9.5 on those three arms. The upper arm
+ * stops at 4 mil and has no post. Dot tree below centre: a row at every mil from 1 to 9,
+ * dots 0.2 mil apart from 0.4 — 1 mil either side on rows 1–3, 2 mil from row 4. Even mils
+ * are numbered: under the windage line, at 2 on the upper arm, and left of tree rows 4–8.
+ */
+private fun drawAthlonAprs10(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int
+) {
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val lineW = (0.03f * ppu).coerceAtLeast(s * 0.6f)
+    val pLine = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = lineW }
+    val edge = r + s * 4f
+    val numSz = (0.26f * ppu).coerceAtLeast(s * 4.5f)
+    val pNum = ChartPaint().apply { color = ChartColor.BLACK; textSize = numSz; bold = true }
+    fun len(units: Float) = (units * ppu).coerceAtLeast(lineW / 2f + s * 0.7f)
+    cv.drawCircle(cx, cy, (0.045f * ppu).coerceAtLeast(lineW), pFill)
+    for ((ux, uy) in RETICLE_ARMS) {
+        val windage = uy == 0f
+        val up = uy < 0f
+        val end = if (up) 4f else 9f
+        cv.drawLine(cx + ux * 0.26f * ppu, cy + uy * 0.26f * ppu, cx + ux * end * ppu, cy + uy * end * ppu, pLine)
+        fun mark(d: Float, half: Float) {
+            val x = cx + ux * d * ppu; val y = cy + uy * d * ppu; val h = len(half)
+            cv.drawLine(x - uy * h, y + ux * h, x + uy * h, y - ux * h, pLine)
+        }
+        var n = 1                                           // half mils
+        while (n * 0.5f <= end + 0.001f) {
+            if (n % 2 == 0) mark(n * 0.5f, 0.2f) else if (n < 14) mark(n * 0.5f, 0.12f)
+            n++
+        }
+        if (!up) for (i in 36..44) if (i % 5 != 0) mark(i * 0.2f, 0.12f)
+        if (!up) {
+            val post = 9.5f * ppu
+            val ph = (0.2f * ppu).coerceAtLeast(lineW * 1.5f)
+            if (post < edge) {
+                if (windage) cv.drawRect(minOf(cx + ux * post, cx + ux * edge), cy - ph, maxOf(cx + ux * post, cx + ux * edge), cy + ph, pFill)
+                else cv.drawRect(cx - ph, minOf(cy + uy * post, cy + uy * edge), cx + ph, maxOf(cy + uy * post, cy + uy * edge), pFill)
+            }
+        }
+        if (windage) for (v in listOf(2, 4, 6, 8)) {
+            pNum.textAlign = TextAlign.CENTER
+            cv.drawText(v.toString(), cx + ux * v * ppu, cy + 0.4f * ppu + numSz * 0.75f, pNum)
+        } else if (up) {
+            pNum.textAlign = TextAlign.LEFT
+            cv.drawText("2", cx + 0.35f * ppu, cy - 2f * ppu + numSz * 0.36f, pNum)
+        }
+    }
+    val small = (0.025f * ppu).coerceAtLeast(s * 0.45f)
+    val big = (0.05f * ppu).coerceAtLeast(small * 1.7f)
+    pNum.textAlign = TextAlign.RIGHT
+    for (row in 1..9) {
+        val y = cy + row * ppu
+        val hw = if (row <= 3) 1 else 2
+        for (k in 2..hw * 5) for (sign in listOf(1f, -1f))
+            cv.drawCircle(cx + sign * k * 0.2f * ppu, y, if (k % 5 == 0) big else small, pFill)
+        if (row % 2 == 0 && row >= 4) cv.drawText(row.toString(), cx - (hw + 0.42f) * ppu, y + numSz * 0.36f, pNum)
+    }
+}
+
+/** Half-width, in MOA, of the Athlon APLR2 tree's row at [moa] below centre (5: 5; 10, 15: 10; 20, 25: 15; 30, 35: 20; 40: 25). */
+internal fun aplr2RowHalfWidth(moa: Int): Int = ((moa / 10) + 1).coerceAtMost(5) * 5
+
+/**
+ * Athlon APLR2 FFP IR MOA (Argos BTR GEN2, Ares ETR UHD; first focal plane). Measured from
+ * the vector diagram of Athlon's reticle manual
+ * (athlonoptics.com/storage/2021/05/Athlon-APLR2-FFP-IR-MOA-Reticle-Manual-Argos-BTR-GEN2.pdf,
+ * p.3), scaled by its 1 MOA hash pitch; the lettered table then agrees (A2 2 post, B1–B4
+ * 1 / 0.5 / 1.5 / 2 hash lengths, C1 1 / C2 5 pitches, C3 2 gap to the posts, D1 0.2 and
+ * D2 0.3 dots).
+ *
+ * Layout: a floating 2 MOA centre cross; every arm runs from 2 to 40 MOA with a tick every
+ * minorSpacing (1 MOA) — 0.5 MOA long on one side of the line only (above the windage arms,
+ * right of the vertical ones), a 1.5 MOA hash at every majorSpacing (5) and 2 MOA at every
+ * 10, a 1 MOA hash where the arm begins — and 2 MOA posts from postStart (42). The Ares
+ * ETR's manual shows the same diagram. Below the windage
+ * stadia a dot tree with a row every 5 MOA down to 40: dots 1 MOA apart starting 2 MOA out
+ * (0.3 MOA at the 5s, 0.2 between), 5 MOA wide either side on the first row and 5 MOA wider
+ * every second row ([aplr2RowHalfWidth]). The 10s are numbered, and the tree's rows.
+ */
+private fun drawAthlonAplr2(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
+) {
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val lineW = (0.14f * ppu).coerceAtLeast(s * 0.6f)
+    val pLine = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = lineW }
+    val edge = r + s * 4f
+    val pitch = reticle.minorSpacing.toFloat()
+    val five = (reticle.majorSpacing / reticle.minorSpacing).roundToInt().coerceAtLeast(2)
+    val numSz = (1.6f * ppu).coerceAtLeast(s * 4.5f)
+    val pNum = ChartPaint().apply { color = ChartColor.BLACK; textSize = numSz; bold = true }
+    val heavy = (2f * ppu).coerceAtLeast(lineW * 2f)
+    cv.drawLine(cx - ppu, cy, cx + ppu, cy, pLine)
+    cv.drawLine(cx, cy - ppu, cx, cy + ppu, pLine)
+    for ((ux, uy) in RETICLE_ARMS) {
+        cv.drawLine(cx + ux * 2f * ppu, cy + uy * 2f * ppu, cx + ux * 40f * ppu, cy + uy * 40f * ppu, pLine)
+        for (n in 2..40) {
+            val px = n * pitch * ppu
+            if (n % five == 0 || n == 2) {
+                val len = if (n % (2 * five) == 0) 2f else if (n % five == 0) 1.5f else 1f
+                val h = (len * ppu / 2f).coerceAtLeast(lineW / 2f + s * 0.6f)
+                cv.drawLine(cx + ux * px - uy * h, cy + uy * px + ux * h, cx + ux * px + uy * h, cy + uy * px - ux * h, pLine)
+            } else {
+                // plain ticks stand on one side only: above the windage arms, right of the vertical ones
+                val h = (0.5f * ppu).coerceAtLeast(lineW / 2f + s * 0.9f)
+                if (uy == 0f) cv.drawLine(cx + ux * px, cy, cx + ux * px, cy - h, pLine)
+                else cv.drawLine(cx, cy + uy * px, cx + h, cy + uy * px, pLine)
+            }
+            if (n % (2 * five) == 0) {
+                if (uy == 0f) { pNum.textAlign = TextAlign.CENTER; cv.drawText(n.toString(), cx + ux * px, cy - 1.6f * ppu - s * 1.5f, pNum) }
+                else if (uy < 0f) { pNum.textAlign = TextAlign.LEFT; cv.drawText(n.toString(), cx + 1.6f * ppu, cy - px + numSz * 0.35f, pNum) }
+            }
+        }
+        val tip = reticle.postStart.toFloat() * ppu
+        if (tip < edge) drawPlexArm(cv, cx, cy, ux, uy, 0f, listOf(tip to 0f, tip + heavy * 0.6f to heavy / 2f, edge to heavy / 2f), edge, tip)
+    }
+    val small = (0.1f * ppu).coerceAtLeast(s * 0.45f)
+    val big   = (0.15f * ppu).coerceAtLeast(small * 1.6f)
+    pNum.textAlign = TextAlign.LEFT
+    var row = five
+    while (row <= 40) {
+        val y = cy + row * ppu
+        val hw = aplr2RowHalfWidth(row)
+        for (k in 2..hw) for (sign in listOf(1f, -1f))
+            cv.drawCircle(cx + sign * k * ppu, y, if (k % five == 0) big else small, pFill)
+        if (row >= 10) cv.drawText(row.toString(), cx + (hw + (if (row % 10 == 0) 1.2f else 3.3f)) * ppu, y + numSz * 0.35f, pNum)
+        row += five
+    }
+}
+
+/**
+ * Athlon APLR2 FFP IR MIL (Talos BTR 4-14x44; first focal plane) — a mil reticle of its own,
+ * not the MOA APLR2 in other units. Measured from the vector diagram of Athlon's reticle
+ * manual (p.3), scaled by the 0.2 mil tick pitch; the lettered table then agrees (A2 0.5
+ * post, B1 0.4 cross and whole-mil hash, B2 0.2 tick, C1 0.2 pitch, D1 0.05 and D2 0.1 dots).
+ *
+ * Layout: a floating 0.4 mil centre cross; arms from 0.6 mil — 9 mil long sideways and
+ * downwards, 8 upwards — with a 0.4 mil hash at every mil and 0.2 mil ticks between them in
+ * pairs on alternate sides of the line: the two before each whole mil below the windage line
+ * (right of the vertical arms), the two after it above (left). 0.5 mil posts half a mil beyond
+ * each scale, on all four arms. Dot tree: rows at 2 to 9 mil below centre (none at 1), dots
+ * 0.2 mil apart starting 0.4 mil out, half as many mils either side as the row's number,
+ * every row numbered on the left. Even mils are numbered on the arms.
+ */
+private fun drawAthlonAplr2Mil(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int
+) {
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val lineW = (0.025f * ppu).coerceAtLeast(s * 0.6f)
+    val pLine = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = lineW }
+    val edge = r + s * 4f
+    val numSz = (0.26f * ppu).coerceAtLeast(s * 4.5f)
+    val pNum = ChartPaint().apply { color = ChartColor.BLACK; textSize = numSz; bold = true }
+    val tick = (0.2f * ppu).coerceAtLeast(lineW / 2f + s * 0.9f)
+    cv.drawLine(cx - 0.2f * ppu, cy, cx + 0.2f * ppu, cy, pLine)
+    cv.drawLine(cx, cy - 0.2f * ppu, cx, cy + 0.2f * ppu, pLine)
+    for ((ux, uy) in RETICLE_ARMS) {
+        val windage = uy == 0f
+        val end = if (uy < 0f) 8 else 9
+        cv.drawLine(cx + ux * 0.62f * ppu, cy + uy * 0.62f * ppu, cx + ux * end * ppu, cy + uy * end * ppu, pLine)
+        for (n in 3..end * 5) {                             // fifths of a mil
+            val x = cx + ux * n * 0.2f * ppu; val y = cy + uy * n * 0.2f * ppu
+            when (n % 5) {
+                0 -> cv.drawLine(x - uy * tick, y + ux * tick, x + uy * tick, y - ux * tick, pLine)
+                1, 2 -> if (windage) cv.drawLine(x, y, x, y - tick, pLine) else cv.drawLine(x, y, x - tick, y, pLine)
+                else -> if (windage) cv.drawLine(x, y, x, y + tick, pLine) else cv.drawLine(x, y, x + tick, y, pLine)
+            }
+        }
+        val post = (end + 0.5f) * ppu
+        val ph = (0.25f * ppu).coerceAtLeast(lineW * 1.5f)
+        if (post < edge) {
+            if (windage) cv.drawRect(minOf(cx + ux * post, cx + ux * edge), cy - ph, maxOf(cx + ux * post, cx + ux * edge), cy + ph, pFill)
+            else cv.drawRect(cx - ph, minOf(cy + uy * post, cy + uy * edge), cx + ph, maxOf(cy + uy * post, cy + uy * edge), pFill)
+        }
+        for (v in listOf(2, 4, 6, 8)) {
+            if (windage) { pNum.textAlign = TextAlign.CENTER; cv.drawText(v.toString(), cx + ux * v * ppu, cy + 0.45f * ppu + numSz * 0.75f, pNum) }
+            else if (uy < 0f) { pNum.textAlign = TextAlign.LEFT; cv.drawText(v.toString(), cx + 0.5f * ppu, cy - v * ppu + numSz * 0.36f, pNum) }
+        }
+    }
+    val small = (0.022f * ppu).coerceAtLeast(s * 0.45f)
+    val big = (0.05f * ppu).coerceAtLeast(small * 1.7f)
+    pNum.textAlign = TextAlign.RIGHT
+    for (row in 2..9) {
+        val y = cy + row * ppu
+        val hw = row / 2
+        for (k in 2..hw * 5) for (sign in listOf(1f, -1f))
+            cv.drawCircle(cx + sign * k * 0.2f * ppu, y, if (k % 5 == 0) big else small, pFill)
+        cv.drawText(row.toString(), cx - (hw + (if (row % 2 == 0) 0.28f else 0.75f)) * ppu, y + numSz * 0.36f, pNum)
+    }
+}
+
+/** Half-width, in MOA, of the Athlon APLR11 tree's row at [moa] below centre: 5 MOA, and 5 more at every 10 (to 30 at 50). */
+internal fun aplr11RowHalfWidth(moa: Int): Int = if (moa in 5..50) (moa / 10 + 1) * 5 else 0
+
+/**
+ * Athlon APLR4 FFP MOA (Ares BTR GEN2, Midas TAC) and, with [eleven], APLR11 FFP IR MOA
+ * (Argos BTR GEN3) — first focal plane. Measured from the vector diagrams of Athlon's reticle
+ * manuals (p.3 of each), scaled by the 10 MOA hashes; the lettered tables then agree (B1 0.6
+ * cap, B2 0.5 tick, B3 1.5 and B4 2 hashes, C2 5 pitch, C3 2 gap to the posts, D1 0.2 and
+ * D2 0.3 dots; A2 2 MOA posts on the APLR4, 1 on the APLR11).
+ *
+ * APLR4: a centre dot; every arm runs from 1 MOA (a 0.6 MOA cap) to 40 with a 0.5 MOA tick
+ * at every MOA on one side of the line only — above the windage arms, right of the vertical
+ * ones — a 1.5 MOA hash at the 5s and 2 MOA at the 10s; 2 MOA posts with pointed tips from
+ * postStart (42) on all four arms; and the APLR2's dot tree ([aplr2RowHalfWidth]), rows
+ * numbered on the right. It is the APLR2 with a dot for the floating cross and one-sided
+ * ticks. The Midas TAC's manual shows the same marks.
+ *
+ * APLR11: the same centre and ticks, plus a half-MOA tick on the other side of the line from
+ * 25 MOA out on the windage and upper arms; the lower arm and tree run to 50 MOA, the tree
+ * gaining 5 MOA either side at every 10 ([aplr11RowHalfWidth]) with the 10s numbered at both
+ * ends; square 1 MOA posts, 2 MOA beyond each scale. That manual's diagram places its fine
+ * ticks unevenly (up to 0.15 MOA off the pitch); they are drawn on the pitch.
+ */
+private fun drawAthlonAplr4(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset, eleven: Boolean
+) {
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val lineW = (0.13f * ppu).coerceAtLeast(s * 0.6f)
+    val pLine = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = lineW }
+    val edge = r + s * 4f
+    val numSz = (1.6f * ppu).coerceAtLeast(s * 4.5f)
+    val pNum = ChartPaint().apply { color = ChartColor.BLACK; textSize = numSz; bold = true }
+    val heavy = ((if (eleven) 1f else 2f) * ppu).coerceAtLeast(lineW * 2f)
+    val gap = (reticle.postStart - 40.0).toFloat()
+    fun len(units: Float) = (units * ppu).coerceAtLeast(lineW / 2f + s * 0.6f)
+    cv.drawCircle(cx, cy, (0.1f * ppu).coerceAtLeast(lineW * 0.6f), pFill)
+    for ((ux, uy) in RETICLE_ARMS) {
+        val windage = uy == 0f
+        val down = uy > 0f
+        val end = if (eleven && down) 50 else 40
+        cv.drawLine(cx + ux * ppu, cy + uy * ppu, cx + ux * end * ppu, cy + uy * end * ppu, pLine)
+        // [a] towards the top / left, [b] towards the bottom / right.
+        fun mark(d: Float, a: Float, b: Float) {
+            val x = cx + ux * d * ppu; val y = cy + uy * d * ppu
+            val fa = if (a > 0f) len(a) else 0f; val fb = if (b > 0f) len(b) else 0f
+            if (windage) cv.drawLine(x, y - fa, x, y + fb, pLine) else cv.drawLine(x - fa, y, x + fb, y, pLine)
+        }
+        for (n in 1..end) {
+            val d = n.toFloat()
+            when {
+                n == 1 -> mark(d, 0.3f, 0.3f)
+                n % 10 == 0 -> mark(d, 1f, 1f)
+                n % 5 == 0 -> mark(d, 0.75f, 0.75f)
+                windage -> mark(d, 0.5f, 0f)
+                else -> mark(d, 0f, 0.5f)
+            }
+            if (eleven && !down && n in 25..39) { if (windage) mark(d + 0.5f, 0f, 0.5f) else mark(d + 0.5f, 0.5f, 0f) }
+            if (n % 10 == 0) {
+                if (windage) { pNum.textAlign = TextAlign.CENTER; cv.drawText(n.toString(), cx + ux * n * ppu, cy - 1.6f * ppu - s * 1.5f, pNum) }
+                else if (!down) { pNum.textAlign = TextAlign.LEFT; cv.drawText(n.toString(), cx + 1.6f * ppu, cy - n * ppu + numSz * 0.35f, pNum) }
+            }
+        }
+        val tip = (end + gap) * ppu
+        if (tip < edge) {
+            val profile = if (eleven) listOf(tip to heavy / 2f, edge to heavy / 2f)
+                          else listOf(tip to 0f, tip + heavy * 0.6f to heavy / 2f, edge to heavy / 2f)
+            drawPlexArm(cv, cx, cy, ux, uy, 0f, profile, edge, tip)
+        }
+    }
+    val small = (0.1f * ppu).coerceAtLeast(s * 0.45f)
+    val big   = (0.15f * ppu).coerceAtLeast(small * 1.6f)
+    var row = 5
+    while (row <= (if (eleven) 50 else 40)) {
+        val y = cy + row * ppu
+        val hw = if (eleven) aplr11RowHalfWidth(row) else aplr2RowHalfWidth(row)
+        for (k in 2..hw) for (sign in listOf(1f, -1f))
+            cv.drawCircle(cx + sign * k * ppu, y, if (k % 5 == 0) big else small, pFill)
+        if (eleven) {
+            if (row % 10 == 0) {
+                pNum.textAlign = TextAlign.LEFT;  cv.drawText(row.toString(), cx + (hw + 1.2f) * ppu, y + numSz * 0.35f, pNum)
+                pNum.textAlign = TextAlign.RIGHT; cv.drawText(row.toString(), cx - (hw + 1.2f) * ppu, y + numSz * 0.35f, pNum)
+            }
+        } else if (row >= 10) {
+            pNum.textAlign = TextAlign.LEFT
+            cv.drawText(row.toString(), cx + (hw + (if (row % 10 == 0) 1.2f else 3.3f)) * ppu, y + numSz * 0.35f, pNum)
+        }
+        row += 5
+    }
+}
+
+/** Half-width, in MOA, of the Athlon APLR6 tree's row at [moa] below centre (5: 5; 10, 15: 10; 20–35: 15; 40–50: 20). */
+internal fun aplr6RowHalfWidth(moa: Int): Int = when {
+    moa < 5 || moa > 50 -> 0
+    moa < 10 -> 5
+    moa < 20 -> 10
+    moa < 40 -> 15
+    else -> 20
+}
+
+/**
+ * Athlon APLR6 FFP IR MOA (Helos BTR GEN2; first focal plane). Measured from the vector
+ * diagram of Athlon's reticle manual (p.3), scaled by its 1 MOA hash pitch; the lettered
+ * table then agrees (A2 1.5 / A3 2 post, B1–B4 0.7 / 0.9 / 1.1 / 1.3 the four hashes that
+ * step up towards each 5, B5 2 and B6 3 the hashes at the 5s and 10s, C1 1 / C2 5 pitches,
+ * D1 0.2 and D2 0.3 dots).
+ *
+ * Layout: a floating 2 MOA centre cross; arms from 2 MOA — 30 MOA long sideways and upwards,
+ * 50 downwards — with a hash at every MOA whose length steps up 0.7 / 0.9 / 1.1 / 1.3 MOA
+ * towards the next 5; the 5s are 2 MOA long and, except on the lower arm, the 10s 3 MOA.
+ * Posts taper from 1.5 MOA at postStart (35) on the sides and from 55 below, widening
+ * outwards; none above. Dot tree: a row every 5 MOA down to 50, dots 1 MOA apart starting
+ * 2 MOA out, [aplr6RowHalfWidth] MOA either side; rows are numbered alternately — the 10s
+ * on the left, the 5s between them on the right. Only 20 is numbered on the arms.
+ */
+private fun drawAthlonAplr6(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
+) {
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val lineW = (0.12f * ppu).coerceAtLeast(s * 0.6f)
+    val pLine = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = lineW }
+    val edge = r + s * 4f
+    val numSz = (1.6f * ppu).coerceAtLeast(s * 4.5f)
+    val pNum = ChartPaint().apply { color = ChartColor.BLACK; textSize = numSz; bold = true }
+    cv.drawLine(cx - ppu, cy, cx + ppu, cy, pLine)
+    cv.drawLine(cx, cy - ppu, cx, cy + ppu, pLine)
+    for ((ux, uy) in RETICLE_ARMS) {
+        val windage = uy == 0f
+        val down = uy > 0f
+        val end = if (down) 50 else 30
+        cv.drawLine(cx + ux * 2f * ppu, cy + uy * 2f * ppu, cx + ux * end * ppu, cy + uy * end * ppu, pLine)
+        for (n in 2..end) {
+            val half = when {
+                n % 10 == 0 && !down -> 1.5f
+                n % 5 == 0 -> 1f
+                else -> 0.25f + 0.1f * (n % 5)
+            }
+            val h = (half * ppu).coerceAtLeast(lineW / 2f + s * 0.6f)
+            val px = n * ppu
+            cv.drawLine(cx + ux * px - uy * h, cy + uy * px + ux * h, cx + ux * px + uy * h, cy + uy * px - ux * h, pLine)
+        }
+        if (windage) { pNum.textAlign = TextAlign.CENTER; cv.drawText("20", cx + ux * 20f * ppu, cy + 2.2f * ppu + numSz * 0.75f, pNum) }
+        else if (!down) { pNum.textAlign = TextAlign.LEFT; cv.drawText("20", cx + 2.2f * ppu, cy - 20f * ppu + numSz * 0.35f, pNum) }
+        // posts: 1.5 MOA thick at the tip, 2 MOA some 21 MOA further out
+        val tip = (if (windage) reticle.postStart.toFloat() else 55f) * ppu
+        if (uy >= 0f && tip < edge) {
+            val h0 = (0.75f * ppu).coerceAtLeast(lineW)
+            val far = tip + 21f * ppu
+            val h1 = h0 * (1f + (minOf(edge, far) - tip) / (far - tip) / 3f)
+            drawPlexArm(cv, cx, cy, ux, uy, 0f, listOf(tip to h0, minOf(edge, far) to h1, edge to h1), edge, tip)
+        }
+    }
+    val small = (0.1f * ppu).coerceAtLeast(s * 0.45f)
+    val big   = (0.15f * ppu).coerceAtLeast(small * 1.6f)
+    var row = 5
+    while (row <= 50) {
+        val y = cy + row * ppu
+        val hw = aplr6RowHalfWidth(row)
+        for (k in 2..hw) for (sign in listOf(1f, -1f))
+            cv.drawCircle(cx + sign * k * ppu, y, if (k % 5 == 0) big else small, pFill)
+        if (row % 10 == 0) { pNum.textAlign = TextAlign.RIGHT; cv.drawText(row.toString(), cx - (hw + 0.9f) * ppu, y + numSz * 0.35f, pNum) }
+        else if (row > 5) { pNum.textAlign = TextAlign.LEFT; cv.drawText(row.toString(), cx + (hw + 0.9f) * ppu, y + numSz * 0.35f, pNum) }
+        row += 5
     }
 }
 
@@ -1592,6 +3313,237 @@ private fun drawAthlonBdc600(
     }
     val dotR = (0.5f * ppu).coerceAtLeast(thin * 1.2f)
     for (d in marks.dropLast(1)) cv.drawCircle(cx, cy + d, dotR, pFill)
+}
+
+/**
+ * Bushnell Deploy MOA (Engage riflescopes; SFP, true at the magnification Bushnell's manual
+ * lists for each model). Bushnell's Engage manual (cdn.shopify.com/…/EngageRiflescopes_CappedAdjDW_1LIM_web.pdf,
+ * pp.9-11) gives the dimensions on a drawing and in words: 0.18 MOA crosshair, a mark every
+ * minorSpacing (1 MOA) and a wider one every majorSpacing (5 MOA) — 1.5 and 3 MOA tall on the
+ * windage wire, 2 and 4 MOA wide on the elevation wire ("for wind hold reference"). The
+ * drawing is to scale at 5 MOA per large mark: the windage scale runs to postStart (20 MOA)
+ * either side, the elevation scale 5 MOA up and to holdoverMarks[0] (30 MOA) down; the wires
+ * run on to the edge of the field and there are no posts.
+ */
+private fun drawBushnellDeployMoa(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
+) {
+    val pitch = reticle.minorSpacing.toFloat()
+    val five = (reticle.majorSpacing / reticle.minorSpacing).roundToInt().coerceAtLeast(2)
+    val wind = HashArm(hashes = hashRun(pitch, reticle.postStart.toFloat()) { n -> if (n % five == 0) 3f else 1.5f })
+    fun elev(last: Float) = HashArm(hashes = hashRun(pitch, last) { n -> if (n % five == 0) 4f else 2f })
+    drawHashCrosshair(cv, cx, cy, r, ppu, s, line = 0.18f, postThick = 0f, gap = 0f, dot = 0f,
+        right = wind, left = wind, down = elev((reticle.holdoverMarks.firstOrNull() ?: 30.0).toFloat()),
+        up = elev(reticle.majorSpacing.toFloat()))
+}
+
+/**
+ * SCR — Special Competition Reticle, mils, first focal plane (Steiner T5Xi / M5Xi 5-25x56 and
+ * 3-15x50, P4Xi 4-16x56; Burris XTR II / XTR III print the same lettered table for their SCR
+ * MIL). Measured from the vector artwork of Steiner's reticle guide
+ * (steiner-optics.com/sites/default/files/content/catalogs/2023-12/reticle_guide_1-8-18.pdf,
+ * p.12), scaled by the 0.5 mil pitch of the elevation hashes; the lettered table then agrees
+ * (A 1.00 and B .50 elevation hash widths, D .10 and E .25 centre, H 2.00 the 10 mil hash,
+ * I–L .20 / .40 / .60 / .80 the ranging brackets' tick heights).
+ *
+ * Layout: a floating 0.25 mil centre cross; windage arms to 10 mil with a 0.1 mil tick every
+ * minorSpacing (0.2 mil) on alternating sides and a 0.4 mil hash at every mil, a short break
+ * in the line after 3 mil, and between 5 and 7 mil a ranging bracket — a tick every 0.1 mil,
+ * 0.2 / 0.4 / 0.6 / 0.8 mil tall by rank; thin wedges run on from 10 mil. The elevation arm
+ * has hashes every 0.5 mil, 0.5 mil wide at the halves and 1 mil at whole mils (2 mil at 10),
+ * down past the view; the upper arm the same to 2.5 mil and then a ranging bracket from 3 to
+ * 5 mil, where it ends. Even mils are numbered.
+ */
+private fun drawScrMil(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
+) {
+    val lineW = (0.045f * ppu).coerceAtLeast(s * 0.6f)
+    val pLine = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = lineW }
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val edge = r + s * 4f
+    val edgeU = edge / ppu
+    val numSz = (0.3f * ppu).coerceAtLeast(s * 4.5f)
+    val pNum = ChartPaint().apply { color = ChartColor.BLACK; textSize = numSz; bold = true }
+    cv.drawLine(cx - 0.125f * ppu, cy, cx + 0.125f * ppu, cy, pLine)
+    cv.drawLine(cx, cy - 0.125f * ppu, cx, cy + 0.125f * ppu, pLine)
+    // Height of the ranging bracket's tick at k tenths of a mil from a whole mil.
+    fun bracket(k: Int) = when { k % 10 == 0 -> 0.8f; k % 5 == 0 -> 0.6f; k % 2 == 1 -> 0.4f; else -> 0.2f }
+    for ((ux, uy) in RETICLE_ARMS) {
+        fun line(a: Float, b: Float) = cv.drawLine(cx + ux * a * ppu, cy + uy * a * ppu, cx + ux * b * ppu, cy + uy * b * ppu, pLine)
+        // A mark across the arm: [a] to side A (up on the windage arms, left on the others), [b] to the other.
+        fun mark(d: Float, a: Float, b: Float) {
+            val ax = if (uy == 0f) 0f else -1f; val ay = if (uy == 0f) -1f else 0f
+            val fa = if (a > 0f) (a * ppu).coerceAtLeast(lineW / 2f + s * 0.7f) else 0f
+            val fb = if (b > 0f) (b * ppu).coerceAtLeast(lineW / 2f + s * 0.7f) else 0f
+            val x = cx + ux * d * ppu; val y = cy + uy * d * ppu
+            cv.drawLine(x + ax * fa, y + ay * fa, x - ax * fb, y - ay * fb, pLine)
+        }
+        if (uy == 0f) {
+            line(0.225f, 3f); line(3.2f, 10f)
+            for (n in 2..49) {
+                if (n in 25..35) continue                       // 5 to 7 mil is the ranging bracket
+                when (n % 5) {
+                    0 -> mark(n * 0.2f, 0.2f, 0.2f)
+                    2, 3 -> mark(n * 0.2f, 0.1f, 0f)
+                    else -> mark(n * 0.2f, 0f, 0.1f)
+                }
+            }
+            for (k in 50..70) mark(k * 0.1f, bracket(k) / 2f, bracket(k) / 2f)
+            mark(10f, 0.4f, 0.4f)
+            // Thin wedge beyond the scale.
+            val a = 10.04f * ppu
+            if (a < edge) cv.drawPath(ChartPath().apply {
+                val h0 = lineW / 2f; val h1 = h0 + (edge - a) * 0.025f
+                moveTo(cx + ux * a, cy - h0); lineTo(cx + ux * edge, cy - h1); lineTo(cx + ux * edge, cy + h1); lineTo(cx + ux * a, cy + h0); close()
+            }, pFill)
+            var v = 2
+            while (v <= 10) { pNum.textAlign = TextAlign.CENTER; cv.drawText(v.toString(), cx + ux * v * ppu, cy + 0.6f * ppu + numSz, pNum); v += 2 }
+        } else if (uy > 0f) {
+            line(0.225f, edgeU)
+            var n = 1
+            while (n * 0.5f < edgeU) {
+                val w = if (n == 20) 1f else if (n % 2 == 0) 0.5f else 0.25f
+                mark(n * 0.5f, w, w)
+                if (n % 4 == 0) { pNum.textAlign = TextAlign.RIGHT; cv.drawText((n / 2).toString(), cx - 1.2f * ppu, cy + n * 0.5f * ppu + numSz * 0.35f, pNum) }
+                n++
+            }
+        } else {
+            line(0.225f, 5f)
+            for (n in 1..5) { val w = if (n % 2 == 0) 0.5f else 0.25f; mark(n * 0.5f, w, w) }
+            for (k in 30..50) mark(k * 0.1f, bracket(k) / 2f, bracket(k) / 2f)
+        }
+    }
+}
+
+/**
+ * Kahles SKMR (K525i 5-25x56; first focal plane, mils). Measured from Kahles' dimensioned
+ * drawing (assets.kahles.at/9405a58745/kahles-reticle-skmr-k525i.pdf, drawing
+ * 52020101293-109), scaled by the printed 16 mil between the heavy bars; the other printed
+ * values then agree (0.035 mil lines and centre dot, 0.2 mil tick pitch, 0.5 mil whole-mil
+ * hashes and bar thickness, 0.25 mil half-mil hashes, 5 mil upper arm).
+ *
+ * Layout: centre dot with the arms starting 0.2 mil out; a tick every minorSpacing (0.2 mil)
+ * and a 0.5 mil hash at every whole mil, numbered at the even mils. On the windage arms the
+ * ticks next to a whole mil hang below the line and the middle two straddle it; on the
+ * vertical arms the outer ticks point right, the middle two left, and a 0.25 mil hash marks
+ * each half mil. Between 3 and 4 mil every arm is in 0.1 mil ticks. The windage scale ends at
+ * the 0.5 mil heavy bars, which start at postStart (8 mil); the upper arm ends at 5 mil; the
+ * lower arm runs on past the drawing.
+ */
+private fun drawKahlesSkmr(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
+) {
+    val lineW = (0.035f * ppu).coerceAtLeast(s * 0.6f)
+    val pLine = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = lineW }
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val edge = r + s * 4f
+    val edgeU = edge / ppu
+    val bars = reticle.postStart.toFloat()
+    val numSz = (0.3f * ppu).coerceAtLeast(s * 4.5f)
+    val pNum = ChartPaint().apply { color = ChartColor.BLACK; textSize = numSz; bold = true }
+    cv.drawCircle(cx, cy, (0.0175f * ppu).coerceAtLeast(lineW * 0.8f), pFill)
+    for ((ux, uy) in RETICLE_ARMS) {
+        val end = if (uy == 0f) bars else if (uy < 0f) 5f else edgeU
+        cv.drawLine(cx + ux * 0.21f * ppu, cy + uy * 0.21f * ppu, cx + ux * end * ppu, cy + uy * end * ppu, pLine)
+        // [a] to side A (up on the windage arms, left on the vertical ones), [b] to the other side.
+        fun mark(d: Float, a: Float, b: Float) {
+            val ax = if (uy == 0f) 0f else -1f; val ay = if (uy == 0f) -1f else 0f
+            val fa = if (a > 0f) (a * ppu).coerceAtLeast(lineW / 2f + s * 0.7f) else 0f
+            val fb = if (b > 0f) (b * ppu).coerceAtLeast(lineW / 2f + s * 0.7f) else 0f
+            val x = cx + ux * d * ppu; val y = cy + uy * d * ppu
+            cv.drawLine(x + ax * fa, y + ay * fa, x - ax * fb, y - ay * fb, pLine)
+        }
+        var k = 1                                           // tenths of a mil
+        while (k * 0.1f <= end + 0.001f && k * 0.1f < edgeU) {
+            val d = k * 0.1f
+            val t = k % 10
+            val fine = k in 31..39                          // the 0.1 mil section between 3 and 4 mil
+            when {
+                t == 0 -> mark(d, 0.25f, 0.25f)
+                t == 5 && (uy != 0f || fine) -> mark(d, 0.125f, 0.125f)
+                fine || t % 2 == 0 -> {
+                    val outer = t == 2 || t == 3 || t == 7 || t == 8
+                    if (uy == 0f) {
+                        if (fine) { if (outer) mark(d, 0f, 0.08f) else mark(d, 0.08f, 0f) }
+                        else if (t == 2 || t == 8) mark(d, 0f, 0.08f) else mark(d, 0.08f, 0.08f)
+                    } else if (outer) mark(d, 0f, 0.08f) else mark(d, 0.08f, 0f)
+                }
+            }
+            if (t == 0 && (k / 10) % 2 == 0) {
+                val label = (k / 10).toString()
+                if (uy == 0f) { pNum.textAlign = TextAlign.CENTER; cv.drawText(label, cx + ux * d * ppu, cy + 0.45f * ppu + numSz, pNum) }
+                else if (uy > 0f) { pNum.textAlign = TextAlign.RIGHT; cv.drawText(label, cx - 0.45f * ppu, cy + d * ppu + numSz * 0.35f, pNum) }
+            }
+            k++
+        }
+        if (uy == 0f) {
+            val half = (0.25f * ppu).coerceAtLeast(lineW * 1.5f)
+            cv.drawRect(minOf(cx + ux * bars * ppu, cx + ux * edge), cy - half, maxOf(cx + ux * bars * ppu, cx + ux * edge), cy + half, pFill)
+        }
+    }
+}
+
+/**
+ * Schmidt & Bender P4FL as drawn for the 5-25x56 PM II (first focal plane, mils; the 5-45x56
+ * sheet is identical — other scopes' P4FL sheets have their own values). S&B's reticle data
+ * sheet (assets.schmidtundbender.de/…/P4FL.zip, "Schmidt-Bender-Datasheet-P4FL-FFP-5-25x56-PMII")
+ * letters the values without a legend: A 10 mrad between the side posts (postStart = half),
+ * B 1 and D 0.5 hash pitch, C 0.8 / E 0.4 / F 0.2 / G 0.1 mark sizes, H 1.71 the illuminated
+ * centre cross, L 16 and M 3 the ranging lines, N P R S = 50 cm at 500 / 400 / 300 / 200 m.
+ * Which mark each letter belongs to was settled by measuring the sheet's vector drawing at
+ * the scale its 0.5 mrad hash pitch gives.
+ *
+ * Layout: centre cross 1.71 mrad across; hashes every minorSpacing (0.5 mrad), 0.2 mrad at
+ * the halves and 0.4 at whole mrad; 0.1 mrad ticks every 0.2 mrad over the last mrad before
+ * the posts, which start 5 mrad out on the left, right and top; the lower arm runs on, with
+ * a 0.8 mrad hash at 5 mrad. Ten mrad below centre lies the 16 mrad ranging base line with
+ * four 3 mrad steps above it at the heights of a 50 cm target at 500, 400, 300 and 200 m.
+ */
+private fun drawSbP4fl(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
+) {
+    val lineW = (0.04f * ppu).coerceAtLeast(s * 0.6f)
+    val pLine = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = lineW }
+    val edge = r + s * 4f
+    val edgeU = edge / ppu
+    val post = reticle.postStart.toFloat()
+    val postHalf = (0.23f * ppu).coerceAtLeast(lineW * 1.5f)
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    for ((ux, uy) in RETICLE_ARMS) {
+        val down = uy > 0f
+        val end = if (down) edgeU else post
+        cv.drawLine(cx, cy, cx + ux * end * ppu, cy + uy * end * ppu, pLine)
+        fun mark(d: Float, len: Float, oneSided: Boolean = false) {
+            val h = (len * ppu / 2f).coerceAtLeast(lineW / 2f + s * 0.7f)
+            val x = cx + ux * d * ppu; val y = cy + uy * d * ppu
+            // One-sided ticks stand on the upper side of the windage arms and the right side of the top arm.
+            if (oneSided) cv.drawLine(x, y, x + (if (uy == 0f) 0f else 2f * h), y - (if (uy == 0f) 2f * h else 0f), pLine)
+            else cv.drawLine(x - uy * h, y + ux * h, x + uy * h, y - ux * h, pLine)
+        }
+        var n = 2
+        while (n * 0.5f <= end + 0.001f && n * 0.5f < edgeU) {
+            val d = n * 0.5f
+            mark(d, if (down && n == 10) 0.8f else if (n % 2 == 0) 0.4f else 0.2f)
+            n++
+        }
+        if (!down) {
+            for (k in 1..4) mark(post - 1f + k * 0.2f, 0.1f, oneSided = true)
+            cv.drawRect(minOf(cx + ux * post * ppu, cx + ux * edge) - (if (ux == 0f) postHalf else 0f),
+                minOf(cy + uy * post * ppu, cy + uy * edge) - (if (uy == 0f) postHalf else 0f),
+                maxOf(cx + ux * post * ppu, cx + ux * edge) + (if (ux == 0f) postHalf else 0f),
+                maxOf(cy + uy * post * ppu, cy + uy * edge) + (if (uy == 0f) postHalf else 0f), pFill)
+        }
+    }
+    // Illuminated centre cross.
+    val c = 0.857f * ppu
+    val pCross = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = (0.09f * ppu).coerceAtLeast(lineW * 1.4f) }
+    cv.drawLine(cx - c, cy, cx + c, cy, pCross); cv.drawLine(cx, cy - c, cx, cy + c, pCross)
+    // Ranging lines: base 10 mrad below centre, steps for a 50 cm target at 500 / 400 / 300 / 200 m.
+    val pRange = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = (0.09f * ppu).coerceAtLeast(lineW * 1.4f) }
+    val baseY = cy + 10f * ppu
+    cv.drawLine(cx - 8f * ppu, baseY, cx + 8f * ppu, baseY, pRange)
+    for ((x0, h) in listOf(-8f to 1.0f, -4f to 1.25f, 1f to 1.667f, 5f to 2.5f))
+        cv.drawLine(cx + x0 * ppu, baseY - h * ppu, cx + (x0 + 3f) * ppu, baseY - h * ppu, pRange)
 }
 
 /**
@@ -2531,11 +4483,49 @@ private fun drawReticleSection(
             Ballistics.ReticleStyle.VORTEX_EBR8 ->
                 drawVortexEbr8(cv, cx, cy, r.toFloat(), ppu, s, reticle)
 
-            Ballistics.ReticleStyle.TRIJICON_ACOG_CROSSHAIR ->
+            Ballistics.ReticleStyle.TRIJICON_TRIANGLE_POST ->
+                drawTrijiconTrianglePost(cv, cx, cy, r.toFloat(), ppu, s, reticle)
+
+            Ballistics.ReticleStyle.TRIJICON_ACCUPOINT_DUPLEX ->
+                drawTrijiconAccuPointCrosshair(cv, cx, cy, r.toFloat(), ppu, s, reticle, topPost = true)
+
+            Ballistics.ReticleStyle.TRIJICON_ACCUPOINT_GERMAN4 ->
+                drawTrijiconAccuPointCrosshair(cv, cx, cy, r.toFloat(), ppu, s, reticle, topPost = false)
+
+            Ballistics.ReticleStyle.TRIJICON_ACOG_CROSSHAIR,
+            Ballistics.ReticleStyle.TRIJICON_ACOG_CROSSHAIR_308 ->
                 drawTrijiconAcogCrosshair(cv, cx, cy, r.toFloat(), ppu, s, reticle)
 
-            Ballistics.ReticleStyle.TRIJICON_ACOG_CHEVRON ->
-                drawTrijiconAcogChevron(cv, cx, cy, ppu, s, reticle)
+            Ballistics.ReticleStyle.TRIJICON_ACOG_HORSESHOE ->
+                drawTrijiconAcogHorseshoe(cv, cx, cy, r.toFloat(), ppu, s, reticle)
+
+            Ballistics.ReticleStyle.TRIJICON_VCOG_HORSESHOE ->
+                drawTrijiconVcogHorseshoe(cv, cx, cy, r.toFloat(), ppu, s, reticle)
+
+            Ballistics.ReticleStyle.TRIJICON_VCOG_SEGMENTED_CIRCLE ->
+                drawTrijiconVcogSegmentedCircle(cv, cx, cy, r.toFloat(), ppu, s, reticle)
+
+            Ballistics.ReticleStyle.TRIJICON_VCOG_CROSSHAIR ->
+                drawTrijiconVcogCrosshair(cv, cx, cy, r.toFloat(), ppu, s, reticle)
+
+            Ballistics.ReticleStyle.TRIJICON_VCOG16_SEGMENTED_CIRCLE ->
+                drawTrijiconVcog16SegmentedCircle(cv, cx, cy, r.toFloat(), ppu, s, reticle)
+
+            Ballistics.ReticleStyle.TRIJICON_CREDO_BDC_SEGMENTED_CIRCLE ->
+                drawTrijiconCredoBdcSegmentedCircle(cv, cx, cy, r.toFloat(), ppu, s, reticle)
+
+            Ballistics.ReticleStyle.TRIJICON_ACOG_CHEVRON,
+            Ballistics.ReticleStyle.TRIJICON_ACOG_CHEVRON_RCO_A4,
+            Ballistics.ReticleStyle.TRIJICON_ACOG_CHEVRON_RCO_M4,
+            Ballistics.ReticleStyle.TRIJICON_ACOG_CHEVRON_M193,
+            Ballistics.ReticleStyle.TRIJICON_ACOG_CHEVRON_308 ->
+                drawTrijiconAcogChevron(cv, cx, cy, r.toFloat(), ppu, s, reticle)
+
+            Ballistics.ReticleStyle.TRIJICON_ACOG_TA11_CROSSHAIR ->
+                drawTrijiconAcogTa11Crosshair(cv, cx, cy, r.toFloat(), ppu, s, reticle)
+
+            Ballistics.ReticleStyle.TRIJICON_ACOG_TA11_HORSESHOE ->
+                drawTrijiconAcogTa11Horseshoe(cv, cx, cy, r.toFloat(), ppu, s, reticle)
 
             Ballistics.ReticleStyle.EOTECH_HWS ->
                 drawEotechHws(cv, cx, cy, ppu, s, reticle)
@@ -2549,11 +4539,83 @@ private fun drawReticleSection(
             Ballistics.ReticleStyle.NIKON_NIKOPLEX ->
                 drawNikonNikoplex(cv, cx, cy, r.toFloat(), ppu, s, reticle)
 
+            Ballistics.ReticleStyle.SB_P4FL ->
+                drawSbP4fl(cv, cx, cy, r.toFloat(), ppu, s, reticle)
+
+            Ballistics.ReticleStyle.KAHLES_SKMR ->
+                drawKahlesSkmr(cv, cx, cy, r.toFloat(), ppu, s, reticle)
+
+            Ballistics.ReticleStyle.SCR_MIL ->
+                drawScrMil(cv, cx, cy, r.toFloat(), ppu, s, reticle)
+
+            Ballistics.ReticleStyle.BUSHNELL_DEPLOY_MOA ->
+                drawBushnellDeployMoa(cv, cx, cy, r.toFloat(), ppu, s, reticle)
+
+            Ballistics.ReticleStyle.ATHLON_APLR2 ->
+                drawAthlonAplr2(cv, cx, cy, r.toFloat(), ppu, s, reticle)
+
+            Ballistics.ReticleStyle.ATHLON_APMR ->
+                drawAthlonApmr(cv, cx, cy, r.toFloat(), ppu, s, reticle)
+
             Ballistics.ReticleStyle.ATHLON_BDC600 ->
                 drawAthlonBdc600(cv, cx, cy, r.toFloat(), ppu, s, reticle)
 
+            Ballistics.ReticleStyle.PA_ACSS_NOVA ->
+                drawPaAcssNova(cv, cx, cy, r.toFloat(), ppu, s, reticle)
+
+            Ballistics.ReticleStyle.ATHLON_APRS2 ->
+                drawAthlonAprs(cv, cx, cy, r.toFloat(), ppu, s)
+
+            Ballistics.ReticleStyle.ATHLON_APRS3 ->
+                drawAthlonAprs(cv, cx, cy, r.toFloat(), ppu, s, rows = { if (it in 1..10) apmrRowHalfWidth(it) else 0 })
+
+            Ballistics.ReticleStyle.ATHLON_APRS1 ->
+                drawAthlonAprs(cv, cx, cy, r.toFloat(), ppu, s, rows = ::aprs6RowHalfWidth, postThick = 0.5f, everyRow = true)
+
+            Ballistics.ReticleStyle.ATHLON_APRS6 ->
+                drawAthlonMilLadder(cv, cx, cy, r.toFloat(), ppu, s, ATHLON_APRS6)
+
+            Ballistics.ReticleStyle.ATHLON_APRS11 ->
+                drawAthlonMilLadder(cv, cx, cy, r.toFloat(), ppu, s, ATHLON_APRS11)
+
+            Ballistics.ReticleStyle.ATHLON_APRS13 ->
+                drawAthlonMilLadder(cv, cx, cy, r.toFloat(), ppu, s, ATHLON_APRS13)
+
+            Ballistics.ReticleStyle.ATHLON_APRS14 ->
+                drawAthlonMilLadder(cv, cx, cy, r.toFloat(), ppu, s, ATHLON_APRS14)
+
+            Ballistics.ReticleStyle.ATHLON_APRS10 ->
+                drawAthlonAprs10(cv, cx, cy, r.toFloat(), ppu, s)
+
+            Ballistics.ReticleStyle.ATHLON_APLR4 ->
+                drawAthlonAplr4(cv, cx, cy, r.toFloat(), ppu, s, reticle, eleven = false)
+
+            Ballistics.ReticleStyle.ATHLON_APLR11 ->
+                drawAthlonAplr4(cv, cx, cy, r.toFloat(), ppu, s, reticle, eleven = true)
+
+            Ballistics.ReticleStyle.ATHLON_APLR6 ->
+                drawAthlonAplr6(cv, cx, cy, r.toFloat(), ppu, s, reticle)
+
+            Ballistics.ReticleStyle.ATHLON_APLR2_MIL ->
+                drawAthlonAplr2Mil(cv, cx, cy, r.toFloat(), ppu, s)
+
+            Ballistics.ReticleStyle.PA_ACSS_GRIFFIN_X_MIL ->
+                drawPaAcssGriffinXMil(cv, cx, cy, ppu, s, reticle)
+
             Ballistics.ReticleStyle.PA_ACSS_RAPTOR ->
                 drawPaAcssRaptor(cv, cx, cy, ppu, s, reticle)
+
+            Ballistics.ReticleStyle.PA_ACSS_RAPTOR_G2 ->
+                drawPaAcssRaptorG2(cv, cx, cy, r.toFloat(), ppu, s, reticle)
+
+            Ballistics.ReticleStyle.PA_ACSS_GRIFFIN_MIL_G2 ->
+                drawPaAcssGriffinMilG2(cv, cx, cy, r.toFloat(), ppu, s, reticle)
+
+            Ballistics.ReticleStyle.NIGHTFORCE_MIL_R ->
+                drawNightforceMilR(cv, cx, cy, r.toFloat(), ppu, s, reticle)
+
+            Ballistics.ReticleStyle.NIGHTFORCE_MIL_XT ->
+                drawNightforceMilXt(cv, cx, cy, r.toFloat(), ppu, s, reticle)
 
             Ballistics.ReticleStyle.NIGHTFORCE_MIL_C ->
                 drawNightforceMilC(cv, cx, cy, r.toFloat(), ppu, s, reticle)

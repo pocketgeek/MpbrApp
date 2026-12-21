@@ -34,7 +34,16 @@ object Ballistics {
     enum class AmmoCategory { RIFLE, RIMFIRE, PISTOL, SHOTGUN }
 
     enum class ReticleUnit  { MIL, MOA }
-    enum class ReticleStyle { HASH, DOT, CHRISTMAS_TREE, BDC, DRT, BRC, AR_BDC3, FIREFIELD_CIRCLE_DOT, DUPLEX, BALLISTIC_E3, BALLISTIC_3X, SIG_FL4, ACOG_CHEVRON, ACOG_DONUT, CHEVRON_BDC, LEAD_RINGS, SPIDER_SIGHT, RING_BDC, SIG_MRAD_MILLING, SIG_MOA_MILLING, EOTECH_MR5_TREE, VORTEX_EBR7C_MOA_TREE, VORTEX_EBR7C_MRAD_TREE, VORTEX_VMR4_MOA_TREE, VORTEX_VMR4_MRAD_TREE, VORTEX_EBR2C_MOA_TREE, VORTEX_EBR2C_MRAD_TREE, HOLOSUN_510C, HOLOSUN_507COMP, HOLOSUN_507K, EOTECH_HC1, EOTECH_MD6, VORTEX_DEADHOLD_2A, PA_ACSS_CQB_M5, VORTEX_VMR3, LEUPOLD_DUPLEX, LEUPOLD_HUNT_PLEX, LEUPOLD_TRI_MOA, LEUPOLD_WIND_PLEX, VORTEX_V_PLEX, VORTEX_VMR1, VORTEX_VMR2, VORTEX_JM1_BDC, BURRIS_BALLISTIC_PLEX, BURRIS_BALLISTIC_CQ, SIG_BDC6, SIG_BALLISTIC_CIRCLE_DOT, RED_DOT, ZEISS_Z_PLEX, ZEISS_60, ZEISS_ZMOA1, NIGHTFORCE_MOAR, NIKON_BDC, NIKON_NIKOPLEX, VORTEX_DEADHOLD_BDC, TRIJICON_ACOG_CHEVRON, EOTECH_HWS, VORTEX_AR_BDC4, VORTEX_EBR8, TRIJICON_ACOG_CROSSHAIR, VORTEX_EBR4, LEUPOLD_BOONE_CROCKETT, LEUPOLD_TMR, NIGHTFORCE_MIL_C, PA_ACSS_RAPTOR, ATHLON_BDC600 }
+    enum class ReticleStyle { HASH, DOT, CHRISTMAS_TREE, BDC, DRT, BRC, AR_BDC3, FIREFIELD_CIRCLE_DOT, DUPLEX, BALLISTIC_E3, BALLISTIC_3X, SIG_FL4, ACOG_CHEVRON, ACOG_DONUT, CHEVRON_BDC, LEAD_RINGS, SPIDER_SIGHT, RING_BDC, SIG_MRAD_MILLING, SIG_MOA_MILLING, EOTECH_MR5_TREE, VORTEX_EBR7C_MOA_TREE, VORTEX_EBR7C_MRAD_TREE, VORTEX_VMR4_MOA_TREE, VORTEX_VMR4_MRAD_TREE, VORTEX_EBR2C_MOA_TREE, VORTEX_EBR2C_MRAD_TREE, HOLOSUN_510C, HOLOSUN_507COMP, HOLOSUN_507K, EOTECH_HC1, EOTECH_MD6, VORTEX_DEADHOLD_2A, PA_ACSS_CQB_M5, VORTEX_VMR3, LEUPOLD_DUPLEX, LEUPOLD_HUNT_PLEX, LEUPOLD_TRI_MOA, LEUPOLD_WIND_PLEX, VORTEX_V_PLEX, VORTEX_VMR1, VORTEX_VMR2, VORTEX_JM1_BDC, BURRIS_BALLISTIC_PLEX, BURRIS_BALLISTIC_CQ, SIG_BDC6, SIG_BALLISTIC_CIRCLE_DOT, RED_DOT, ZEISS_Z_PLEX, ZEISS_60, ZEISS_ZMOA1, NIGHTFORCE_MOAR, NIKON_BDC, NIKON_NIKOPLEX, VORTEX_DEADHOLD_BDC, TRIJICON_ACOG_CHEVRON, EOTECH_HWS, VORTEX_AR_BDC4, VORTEX_EBR8, TRIJICON_ACOG_CROSSHAIR, VORTEX_EBR4, LEUPOLD_BOONE_CROCKETT, LEUPOLD_TMR, NIGHTFORCE_MIL_C, PA_ACSS_RAPTOR, ATHLON_BDC600, NIGHTFORCE_MIL_XT, ATHLON_APMR, ATHLON_APLR2, PA_ACSS_NOVA, TRIJICON_TRIANGLE_POST, TRIJICON_ACCUPOINT_DUPLEX, TRIJICON_ACCUPOINT_GERMAN4, BUSHNELL_DEPLOY_MOA, SCR_MIL, KAHLES_SKMR, SB_P4FL, NIGHTFORCE_MIL_R,
+        TRIJICON_ACOG_HORSESHOE, TRIJICON_VCOG_HORSESHOE, TRIJICON_VCOG_SEGMENTED_CIRCLE,
+        PA_ACSS_GRIFFIN_X_MIL, ATHLON_APRS2, ATHLON_APRS3,
+        TRIJICON_ACOG_CHEVRON_RCO_A4, TRIJICON_ACOG_CHEVRON_RCO_M4, TRIJICON_ACOG_CHEVRON_M193,
+        TRIJICON_ACOG_CHEVRON_308, TRIJICON_ACOG_CROSSHAIR_308, TRIJICON_ACOG_TA11_CROSSHAIR,
+        TRIJICON_ACOG_TA11_HORSESHOE, TRIJICON_VCOG_CROSSHAIR, TRIJICON_VCOG16_SEGMENTED_CIRCLE,
+        TRIJICON_CREDO_BDC_SEGMENTED_CIRCLE,
+        PA_ACSS_RAPTOR_G2, PA_ACSS_GRIFFIN_MIL_G2,
+        ATHLON_APRS1, ATHLON_APRS6, ATHLON_APRS10, ATHLON_APRS11, ATHLON_APRS13, ATHLON_APRS14,
+        ATHLON_APLR4, ATHLON_APLR6, ATHLON_APLR11, ATHLON_APLR2_MIL }
 
     /**
      * Describes a scope reticle for DOPE chart illustration.
@@ -115,6 +124,141 @@ object Ballistics {
             ReticleStyle.RED_DOT
         ),
         // ── Athlon ───────────────────────────────────────────────────────────────
+        // Athlon APLR2 FFP IR MOA (Argos BTR GEN2, Ares ETR UHD) — first focal plane MOA crosshair
+        // to 40 MOA each way with a dot tree below. Measured from the vector diagram of Athlon's
+        // reticle manual — see drawAthlonAplr2(). majorSpacing = 5 MOA hashes and tree rows,
+        // minorSpacing = hash and dot pitch, postStart = post tips.
+        ReticlePreset(
+            vendor = "Athlon", model = "APLR2", version = "MOA, FFP",
+            ReticleUnit.MOA, 5.0, 1.0, 48.0,
+            ReticleStyle.ATHLON_APLR2,
+            postStart = 42.0
+        ),
+        // Athlon APLR2 FFP IR MIL (Talos BTR 4-14x44) — Athlon's name for a mil reticle that is not
+        // the MOA APLR2 converted: 0.2 mil ticks in pairs on alternate sides of the line and a
+        // tree from 2 to 9 mil. See drawAthlonAplr2Mil().
+        ReticlePreset(
+            vendor = "Athlon", model = "APLR2", version = "MIL, FFP",
+            ReticleUnit.MIL, 1.0, 0.2, 11.0,
+            ReticleStyle.ATHLON_APLR2_MIL,
+            postStart = 9.5
+        ),
+        // Athlon APLR4 FFP MOA (Ares BTR GEN2, Midas TAC) — the APLR2's 40 MOA arms and tree with
+        // a centre dot instead of the floating cross and 1 MOA ticks on one side of the line only.
+        // Measured from the Ares BTR GEN2 manual's diagram — see drawAthlonAplr4(); the Midas TAC
+        // manual shows the same marks with a finer line.
+        ReticlePreset(
+            vendor = "Athlon", model = "APLR4", version = "MOA, FFP",
+            ReticleUnit.MOA, 5.0, 1.0, 50.0,
+            ReticleStyle.ATHLON_APLR4,
+            postStart = 42.0
+        ),
+        // Athlon APLR6 FFP IR MOA (Helos BTR GEN2) — floating centre cross, 30 MOA arms whose 1 MOA
+        // hashes grow towards each 5, and a dot tree to 50 MOA. See drawAthlonAplr6(). postStart
+        // = side post tips.
+        ReticlePreset(
+            vendor = "Athlon", model = "APLR6", version = "MOA, FFP",
+            ReticleUnit.MOA, 5.0, 1.0, 58.0,
+            ReticleStyle.ATHLON_APLR6,
+            postStart = 35.0
+        ),
+        // Athlon APLR11 FFP IR MOA (Argos BTR GEN3) — the APLR4's layout with half-MOA ticks over
+        // the outer 15 MOA of three arms, a 50 MOA lower arm and tree, and 1 MOA posts. See
+        // drawAthlonAplr4().
+        ReticlePreset(
+            vendor = "Athlon", model = "APLR11", version = "MOA, FFP",
+            ReticleUnit.MOA, 5.0, 1.0, 62.0,
+            ReticleStyle.ATHLON_APLR11,
+            postStart = 42.0
+        ),
+        // Athlon APMR FFP IR MIL (Argos BTR GEN2 6-24x50 and 8-34x56) — first focal plane mil
+        // crosshair, 9 mil each way, with a dot tree below. Measured from the vector diagram of
+        // Athlon's reticle manual — see drawAthlonApmr(). majorSpacing = whole-mil hashes,
+        // minorSpacing = hash pitch, postStart = post tips.
+        ReticlePreset(
+            vendor = "Athlon", model = "APMR", version = "MIL, FFP",
+            ReticleUnit.MIL, 1.0, 0.5, 10.5,
+            ReticleStyle.ATHLON_APMR,
+            postStart = 9.5
+        ),
+        // Athlon APRS2 (Midas TAC 6-24x50 / 4-16x44) and APRS3 (Midas TAC HD 5-25x56) — first focal
+        // plane, mils: the same stadia (0.2 mil windage ticks to 6 mil), the APRS3 with a dot tree
+        // to 10 mil. Measured from Athlon's reticle manuals — see drawAthlonAprs(). majorSpacing =
+        // numbered hashes' pitch, minorSpacing = fine tick pitch, postStart = side and top posts.
+        ReticlePreset(
+            vendor = "Athlon", model = "APRS2", version = "MIL, FFP",
+            ReticleUnit.MIL, 1.0, 0.2, 11.0,
+            ReticleStyle.ATHLON_APRS2,
+            postStart = 9.5
+        ),
+        ReticlePreset(
+            vendor = "Athlon", model = "APRS3", version = "MIL, FFP",
+            ReticleUnit.MIL, 1.0, 0.2, 11.0,
+            ReticleStyle.ATHLON_APRS3,
+            postStart = 9.5
+        ),
+        // Athlon APRS5 FFP IR MIL (Ares BTR GEN2 2.5-15x50 and 4.5-27x50): the APRS3's stadia and
+        // tree mark for mark, illuminated — its own manual's diagram, measured the same way, gives
+        // the APRS3's numbers, so it shares that drawing. Only line and post weights differ, by scope.
+        ReticlePreset(
+            vendor = "Athlon", model = "APRS5", version = "MIL, FFP",
+            ReticleUnit.MIL, 1.0, 0.2, 11.0,
+            ReticleStyle.ATHLON_APRS3,
+            postStart = 9.5
+        ),
+        // Athlon APRS1 FFP IR MIL (Cronus BTR GEN2): the same stadia again with 0.5 mil posts and
+        // a wider tree, every row numbered. See drawAthlonAprs().
+        ReticlePreset(
+            vendor = "Athlon", model = "APRS1", version = "MIL, FFP",
+            ReticleUnit.MIL, 1.0, 0.2, 11.0,
+            ReticleStyle.ATHLON_APRS1,
+            postStart = 9.5
+        ),
+        // Athlon's 0.2 mil "ladder" reticles — a tick every 0.2 mil on every arm, longer at whole
+        // mils — each measured from its own manual's diagram; see drawAthlonMilLadder() for what
+        // tells them apart. APRS6: Helos BTR GEN2, Ares ETR UHD, Cronus BTR GEN2 and Midas TAC HD
+        // (the four manuals show one layout; line and post weights differ by scope). APRS11: Argos
+        // BTR GEN3. APRS13 (Ares BTR GEN3, illuminated) and APRS15 (Midas TAC GEN2) are one
+        // drawing; the APRS14 (Midas TAC GEN2) is the same stadia without the tree. postStart =
+        // side posts.
+        ReticlePreset(
+            vendor = "Athlon", model = "APRS6", version = "MIL, FFP",
+            ReticleUnit.MIL, 1.0, 0.2, 11.5,
+            ReticleStyle.ATHLON_APRS6,
+            postStart = 8.5
+        ),
+        ReticlePreset(
+            vendor = "Athlon", model = "APRS11", version = "MIL, FFP",
+            ReticleUnit.MIL, 1.0, 0.2, 12.4,
+            ReticleStyle.ATHLON_APRS11,
+            postStart = 10.42
+        ),
+        ReticlePreset(
+            vendor = "Athlon", model = "APRS13", version = "MIL, FFP",
+            ReticleUnit.MIL, 1.0, 0.2, 12.4,
+            ReticleStyle.ATHLON_APRS13,
+            postStart = 10.5
+        ),
+        ReticlePreset(
+            vendor = "Athlon", model = "APRS14", version = "MIL, FFP",
+            ReticleUnit.MIL, 1.0, 0.2, 11.5,
+            ReticleStyle.ATHLON_APRS14,
+            postStart = 10.5
+        ),
+        ReticlePreset(
+            vendor = "Athlon", model = "APRS15", version = "MIL, FFP",
+            ReticleUnit.MIL, 1.0, 0.2, 12.4,
+            ReticleStyle.ATHLON_APRS13,
+            postStart = 10.5
+        ),
+        // Athlon APRS10 FFP IR MIL (Talos BTR GEN2): half-mil ticks, 0.2 mil over the last two
+        // mils, a 4 mil upper arm and a narrow tree to 9 mil. See drawAthlonAprs10().
+        ReticlePreset(
+            vendor = "Athlon", model = "APRS10", version = "MIL, FFP",
+            ReticleUnit.MIL, 1.0, 0.5, 11.0,
+            ReticleStyle.ATHLON_APRS10,
+            postStart = 9.5
+        ),
         // Athlon BDC 600 IR (Talos) — SFP; four drop dots and the end of the stadia as holds,
         // windage hashes every 2 MOA. Athlon's reticle manual gives the MOA values and states the
         // magnification each scope is true at — 12× and 16× (the top power) for the 3-12x40 and
@@ -296,6 +440,15 @@ object Ballistics {
             sfpMagnification = 4.0,
             sfpMinMagnification = 1.0
         ),
+        // Burris SCR MIL (XTR II 3-15x50 / 4-20x50 / 5-25x50, XTR III 3.3-18x50 / 5.5-30x56) — first
+        // focal plane, mils; "MIL-based, proprietary Burris design". Burris's XTR III user guide
+        // (p.8) shows the same artwork and lettered table as Steiner's reticle guide, from which
+        // drawScrMil() was measured.
+        ReticlePreset(
+            vendor = "Burris", model = "SCR MIL", version = "MIL, FFP",
+            ReticleUnit.MIL, 1.0, 0.2, 11.5,
+            ReticleStyle.SCR_MIL
+        ),
         // Burris FastFire 3 — plain dot, sold with a 3 MOA or an 8 MOA dot
         // (burrisoptics.com/reticles/fastfire-3-moa-dot, …/fastfire-8-moa-dot).
         ReticlePreset(
@@ -307,6 +460,49 @@ object Ballistics {
             vendor = "Burris", model = "FastFire 3", version = "8 MOA dot",
             ReticleUnit.MOA, 0.0, 4.0, 30.0,
             ReticleStyle.RED_DOT
+        ),
+        // ── Bushnell ─────────────────────────────────────────────────────────────
+        // Bushnell Deploy MOA (Engage) — 1 MOA hash crosshair with wider marks every 5 MOA, no
+        // posts. SFP; Bushnell's Engage manuals list the power each model is true at: the top
+        // power, except the 6-24x50, which is calibrated at 20× ("indicated in orange on the power
+        // change ring"). See drawBushnellDeployMoa(). majorSpacing = wide-mark interval,
+        // minorSpacing = mark pitch, postStart = end of the windage scale, holdoverMarks[0] = end
+        // of the lower elevation scale; vertExtent is the field of Bushnell's drawing.
+        ReticlePreset(
+            vendor = "Bushnell", model = "Deploy MOA", version = "MOA, SFP — Engage 3-9x40",
+            ReticleUnit.MOA, 5.0, 1.0, 32.0,
+            ReticleStyle.BUSHNELL_DEPLOY_MOA,
+            holdoverMarks = listOf(30.0),
+            postStart     = 20.0,
+            sfpMagnification = 9.0,
+            sfpMinMagnification = 3.0
+        ),
+        ReticlePreset(
+            vendor = "Bushnell", model = "Deploy MOA", version = "MOA, SFP — Engage 4-12x40",
+            ReticleUnit.MOA, 5.0, 1.0, 32.0,
+            ReticleStyle.BUSHNELL_DEPLOY_MOA,
+            holdoverMarks = listOf(30.0),
+            postStart     = 20.0,
+            sfpMagnification = 12.0,
+            sfpMinMagnification = 4.0
+        ),
+        ReticlePreset(
+            vendor = "Bushnell", model = "Deploy MOA", version = "MOA, SFP — Engage 4-16x44",
+            ReticleUnit.MOA, 5.0, 1.0, 32.0,
+            ReticleStyle.BUSHNELL_DEPLOY_MOA,
+            holdoverMarks = listOf(30.0),
+            postStart     = 20.0,
+            sfpMagnification = 16.0,
+            sfpMinMagnification = 4.0
+        ),
+        ReticlePreset(
+            vendor = "Bushnell", model = "Deploy MOA", version = "MOA, SFP — Engage 6-24x50",
+            ReticleUnit.MOA, 5.0, 1.0, 32.0,
+            ReticleStyle.BUSHNELL_DEPLOY_MOA,
+            holdoverMarks = listOf(30.0),
+            postStart     = 20.0,
+            sfpMagnification = 20.0,
+            sfpMinMagnification = 6.0
         ),
         // ── EOTech ───────────────────────────────────────────────────────────────
         // The Vudu 3-9×32 SFP ships with three reticles (EOTech sell sheet EOTKC02,
@@ -479,6 +675,17 @@ object Ballistics {
             vendor = "Holosun", model = "507K", version = "32 MOA ring only",
             ReticleUnit.MOA, 16.0, 0.0, 20.0,
             ReticleStyle.HOLOSUN_507K
+        ),
+        // ── Kahles ───────────────────────────────────────────────────────────────
+        // Kahles SKMR (K525i 5-25x56) — first focal plane, mils: 0.2 mil ticks, a 0.1 mil section
+        // between 3 and 4 mil on every arm, heavy bars 16 mil apart. Measured from Kahles'
+        // dimensioned drawing — see drawKahlesSkmr(). majorSpacing = whole-mil hashes,
+        // minorSpacing = tick pitch, postStart = heavy bars.
+        ReticlePreset(
+            vendor = "Kahles", model = "SKMR", version = "MIL, FFP",
+            ReticleUnit.MIL, 1.0, 0.2, 9.0,
+            ReticleStyle.KAHLES_SKMR,
+            postStart = 8.0
         ),
         // ── Leupold ──────────────────────────────────────────────────────────────
         // Leupold Boone & Crockett — plex posts with two wedge-shaped holdover bars, a tick and the
@@ -677,6 +884,52 @@ object Ballistics {
             ReticleStyle.NIGHTFORCE_MIL_C,
             postStart = 5.2
         ),
+        // Nightforce MIL-R — floating 1 mil centre cross and dashed stadia with hashes at whole
+        // and half mils, the last mil of each scale in fine ticks, and a ranging scale below right
+        // of centre. Measured from Nightforce's MIL-R reticle sheet (2016) — see
+        // drawNightforceMilR(). holdoverMarks[0] = length of the lower scale (15 mil on the F1
+        // scopes; 5 on the ATACR 5-25x56 SFP and NXS 5.5-22x), windageMarks = whole-mil and
+        // half-mil hash lengths (0.8 / 0.4 mil F1, 0.6 / 0.2 SFP), postStart = tips of the side
+        // posts. SFP calibration is the highest power (Nightforce's reticle manual: "5.5-22x @
+        // 22x"). The NXS 3.5-15x has a 10 mil version the sheet lists but does not draw — no preset.
+        ReticlePreset(
+            vendor = "Nightforce", model = "MIL-R", version = "MIL, FFP",
+            ReticleUnit.MIL, 1.0, 0.5, 11.0,
+            ReticleStyle.NIGHTFORCE_MIL_R,
+            holdoverMarks = listOf(15.0),
+            windageMarks  = listOf(0.8, 0.4),
+            postStart     = 5.2
+        ),
+        ReticlePreset(
+            vendor = "Nightforce", model = "MIL-R", version = "MIL, SFP — ATACR 5-25x56",
+            ReticleUnit.MIL, 1.0, 0.5, 7.2,
+            ReticleStyle.NIGHTFORCE_MIL_R,
+            holdoverMarks = listOf(5.0),
+            windageMarks  = listOf(0.6, 0.2),
+            postStart     = 5.2,
+            sfpMagnification = 25.0,
+            sfpMinMagnification = 5.0
+        ),
+        ReticlePreset(
+            vendor = "Nightforce", model = "MIL-R", version = "MIL, SFP — NXS 5.5-22x",
+            ReticleUnit.MIL, 1.0, 0.5, 7.2,
+            ReticleStyle.NIGHTFORCE_MIL_R,
+            holdoverMarks = listOf(5.0),
+            windageMarks  = listOf(0.6, 0.2),
+            postStart     = 5.2,
+            sfpMagnification = 22.0,
+            sfpMinMagnification = 5.5
+        ),
+        // Nightforce MIL-XT (FFP; ATACR 4-16x42 / 4-20x50 / 5-25x56 / 7-35x56 F1, NX8 2.5-20x50 /
+        // 4-32x50 F1, NX6 F1) — the MIL-C's 0.2 mil stadia with a dot tree below it. Measured from
+        // Nightforce's MIL-XT reticle sheet (2026) — see drawNightforceMilXt(). majorSpacing =
+        // numbered interval, minorSpacing = tick and dot pitch. Only line thickness differs
+        // between scopes. vertExtent shows the tree to row 10; the sheet shows it to row 12.
+        ReticlePreset(
+            vendor = "Nightforce", model = "MIL-XT", version = "MIL, FFP",
+            ReticleUnit.MIL, 1.0, 0.2, 10.6,
+            ReticleStyle.NIGHTFORCE_MIL_XT
+        ),
         // Nightforce MOAR — floating 2 × 2 MOA centre cross, 1 MOA hashes numbered at the 10s,
         // 20 MOA of windage scale either side and 30 MOA of elevation scale below (20 MOA on the
         // 5-25x56 ATACR, F1 and SFP); see drawNightforceMoar(). Sources: Nightforce's reticle sheets
@@ -855,19 +1108,94 @@ object Ballistics {
             holdoverMarks = listOf(5.0, 8.6),
             windageMarks  = listOf(0.715, 0.573)
         ),
+        // Primary Arms SLx 1-6x24 SFP Gen IV — ACSS Nova 5.56/.308 (fibre-dot BDC, yards). SFP, holds
+        // true at 6× only. No published subtensions: measured from the reticle manual's vector
+        // drawing and scaled by the 18 in ranging stadia — see drawPaAcssNova(). holdoverMarks =
+        // the 300 / 400 / 500 / 600 yd stadia (centre dot = 50 / 200 yd zero), windageMarks = their
+        // half-widths, postStart = side and top post tips. The Nova on other scopes (1-10x28,
+        // 2-12x40, PLxC 1-8x24) has its own manuals and is not assumed to be this etching.
+        ReticlePreset(
+            vendor = "Primary Arms", model = "ACSS Nova 5.56", version = "MOA, SFP — SLx 1-6x24",
+            ReticleUnit.MOA, 1.5, 0.63, 22.0,
+            ReticleStyle.PA_ACSS_NOVA,
+            holdoverMarks = listOf(3.21, 5.97, 9.62, 14.12),
+            windageMarks  = listOf(2.865, 2.15, 1.72, 1.43),
+            postStart     = 17.13,
+            sfpMagnification = 6.0,
+            sfpMinMagnification = 1.0
+        ),
         // Primary Arms SLx 3x MicroPrism — ACSS Raptor 5.56 / 5.45 / .308, yard version (fixed 3×, so
         // always true). No published subtensions: measured from the vector artwork of Primary
         // Arms' reticle manual and scaled by the 18 in auto-ranging marks — see drawPaAcssRaptor().
         // majorSpacing = horseshoe centreline radius, minorSpacing = chevron base half-width
         // (18 in at 300 yd), holdoverMarks = the 400 / 500 / 600 yd hashes below the chevron tip
         // (the 100 yd zero), windageMarks = their half-widths (18 in at each range). Other scopes'
-        // Raptor reticles (1-6x and 1-8x FFP, the G2, the meter version) are different drawings.
+        // Raptor reticles are different drawings (the 1-6x FFP and the G2 have presets of their own).
         ReticlePreset(
             vendor = "Primary Arms", model = "ACSS Raptor 5.56", version = "MOA, 3×",
             ReticleUnit.MOA, 15.39, 2.85, 19.0,
             ReticleStyle.PA_ACSS_RAPTOR,
             holdoverMarks = listOf(5.96, 9.62, 14.15),
             windageMarks  = listOf(2.15, 1.72, 1.43)
+        ),
+        // The same chevron, stadia and wind dots in the SLx 1-6x24 FFP Gen III (first focal plane),
+        // inside a larger, thicker horseshoe — measured from that scope's manual the same way; see
+        // drawPaAcssRaptor(). postStart = the horseshoe band's thickness.
+        ReticlePreset(
+            vendor = "Primary Arms", model = "ACSS Raptor 5.56", version = "MOA, FFP — SLx 1-6x24",
+            ReticleUnit.MOA, 15.89, 2.88, 20.0,
+            ReticleStyle.PA_ACSS_RAPTOR,
+            holdoverMarks = listOf(5.96, 9.62, 14.11),
+            windageMarks  = listOf(2.15, 1.72, 1.43),
+            postStart     = 4.03
+        ),
+        // Primary Arms SLx 3x MicroPrism — ACSS Griffin X MIL (fixed 3×, mils): chevron, horseshoe
+        // and a 10 mil dot grid. No published subtensions: measured from the reticle manual's
+        // vector drawing, scaled by its own 1 mil grid — see drawPaAcssGriffinXMil(). majorSpacing
+        // = horseshoe centreline radius, minorSpacing = chevron half-width.
+        ReticlePreset(
+            vendor = "Primary Arms", model = "ACSS Griffin X MIL", version = "MIL, 3×",
+            ReticleUnit.MIL, 4.95, 0.82, 11.0,
+            ReticleStyle.PA_ACSS_GRIFFIN_X_MIL
+        ),
+        // Primary Arms PLxC 1-8x24 FFP — ACSS Raptor 5.56/.308 Y G2 (first focal plane; a yard BDC to
+        // 800 yd on a reticle otherwise laid out in mils). No published subtensions: measured from
+        // the vector drawings of the reticle manual and scaled by the 1 mil pitch of its ranging
+        // ladders — see drawPaAcssRaptorG2(). majorSpacing = horseshoe centreline radius,
+        // minorSpacing = chevron half-width, holdoverMarks = the 400–800 yd hashes below the chevron
+        // tip (the 100 yd aiming point), windageMarks = their half-widths (18 in at each range),
+        // postStart = inner end of the heavy side bars. vertExtent is a close-up: the 8× field is
+        // about 24 mil in radius.
+        ReticlePreset(
+            vendor = "Primary Arms", model = "ACSS Raptor 5.56 G2", version = "MIL, FFP",
+            ReticleUnit.MIL, 1.094, 0.185, 12.5,
+            ReticleStyle.PA_ACSS_RAPTOR_G2,
+            holdoverMarks = listOf(1.74, 2.81, 4.12, 5.56, 7.37),
+            windageMarks  = listOf(0.625, 0.5, 0.415, 0.355, 0.31),
+            postStart     = 12.0
+        ),
+        // Primary Arms PLxC 1-8x24 FFP — ACSS Griffin MIL G2 (first focal plane, mils): chevron,
+        // horseshoe, mil-scaled stadia with ranging bars and a 14 mil dot grid. Measured from the
+        // reticle manual's vector drawings, scaled by the stadia's own half-mil hashes — see
+        // drawPaAcssGriffinMilG2(). majorSpacing = horseshoe centreline radius, minorSpacing =
+        // chevron half-width, postStart = inner end of the heavy side bars.
+        ReticlePreset(
+            vendor = "Primary Arms", model = "ACSS Griffin MIL G2", version = "MIL, FFP",
+            ReticleUnit.MIL, 1.125, 0.147, 16.2,
+            ReticleStyle.PA_ACSS_GRIFFIN_MIL_G2,
+            postStart = 10.0
+        ),
+        // ── Schmidt & Bender ─────────────────────────────────────────────────────
+        // Schmidt & Bender P4FL as on the 5-25x56 PM II (and the 5-45x56 PM II High Power, whose
+        // sheet is identical) — first focal plane, mrad. From S&B's reticle data sheet — see
+        // drawSbP4fl(). S&B publishes a sheet per scope and the P4FL's values differ between
+        // them, so the version names the scope. majorSpacing = whole-mrad hashes, minorSpacing =
+        // hash pitch, postStart = side and top posts.
+        ReticlePreset(
+            vendor = "Schmidt & Bender", model = "P4FL", version = "MIL, FFP — PM II 5-25x56",
+            ReticleUnit.MIL, 1.0, 0.5, 13.0,
+            ReticleStyle.SB_P4FL,
+            postStart = 5.0
         ),
         // ── SIG Sauer ────────────────────────────────────────────────────────────
         // SIG Sauer Tango SPR 1-4×24 SFP — BDC1 reticle. SFP, valid at 4× only.
@@ -963,6 +1291,16 @@ object Ballistics {
             ReticleUnit.MOA, 0.0, 1.0, 30.0,
             ReticleStyle.RED_DOT
         ),
+        // ── Steiner ──────────────────────────────────────────────────────────────
+        // Steiner SCR (Special Competition Reticle; T5Xi / M5Xi 5-25x56 and 3-15x50, P4Xi 4-16x56)
+        // — first focal plane, mils. Measured from the vector artwork of Steiner's reticle guide —
+        // see drawScrMil(). majorSpacing = whole-mil hashes, minorSpacing = windage tick pitch.
+        // Only line thickness differs between the 5-25x and 3-15x columns of Steiner's table.
+        ReticlePreset(
+            vendor = "Steiner", model = "SCR", version = "MIL, FFP",
+            ReticleUnit.MIL, 1.0, 0.2, 11.5,
+            ReticleStyle.SCR_MIL
+        ),
         // ── Trijicon ─────────────────────────────────────────────────────────────
         // Trijicon ACOG TA31 4×32 — Donut BDC reticle (5.56mm/.223 Rem, 100m zero).
         // Fixed 4× — subtensions always accurate. Top of donut ring = POA at 100m.
@@ -1005,6 +1343,187 @@ object Ballistics {
             holdoverMarks = listOf(1.7, 4.6, 8.3, 13.0, 18.9),
             windageMarks  = listOf(4.15, 2.75, 2.05, 1.65),
             postStart     = 18.95
+        ),
+        // Trijicon ACOG 4x32 ".223 Horseshoe/Dot" (TA31H and the other models on Trijicon's sheet)
+        // — fixed 4×; see drawTrijiconAcogHorseshoe(). The dot is the 100 m zero, the top of the
+        // post in the horseshoe's 5.5 MOA opening the 300 m hold, the stadia 400–800 m.
+        // majorSpacing = inside radius of the horseshoe, minorSpacing = dot radius, holdoverMarks
+        // = stadia, windageMarks = their half-widths (19 in at each range), postStart = where the
+        // mil scale begins (10 mils).
+        ReticlePreset(
+            vendor = "Trijicon", model = "ACOG TA31H .223 Horseshoe/Dot", version = "MOA, 4×",
+            ReticleUnit.MOA, 5.5, 1.0, 42.0,
+            ReticleStyle.TRIJICON_ACOG_HORSESHOE,
+            holdoverMarks = listOf(8.3, 13.1, 19.2, 27.1, 37.2),
+            windageMarks  = listOf(2.1, 1.65, 1.4, 1.2, 1.05),
+            postStart     = 33.8
+        ),
+        // Trijicon's other ACOG chevron reticles, each from its own dimension sheet — same fields
+        // as the .223 chevron above; what else differs (leg thickness, post, line) is in
+        // ACOG_CHEVRONS beside drawTrijiconAcogChevron(). The RCO reticles (USMC) have the mil
+        // scale either side, from postStart (10 mils = 33.8 MOA).
+        ReticlePreset(
+            vendor = "Trijicon", model = "ACOG TA31RCO-A4 Chevron", version = "MOA, 4×",
+            ReticleUnit.MOA, 2.75, 4.6, 38.0,
+            ReticleStyle.TRIJICON_ACOG_CHEVRON_RCO_A4,
+            holdoverMarks = listOf(7.6, 11.6, 16.7, 23.4, 31.9),
+            windageMarks  = listOf(2.1, 1.65, 1.4, 1.2, 1.05),
+            postStart     = 33.8
+        ),
+        ReticlePreset(
+            vendor = "Trijicon", model = "ACOG TA31RCO-M4 Chevron", version = "MOA, 4×",
+            ReticleUnit.MOA, 2.75, 5.3, 42.0,
+            ReticleStyle.TRIJICON_ACOG_CHEVRON_RCO_M4,
+            holdoverMarks = listOf(8.9, 13.6, 19.6, 27.5, 37.5),
+            windageMarks  = listOf(2.1, 1.65, 1.4, 1.2, 1.05),
+            postStart     = 33.8
+        ),
+        ReticlePreset(
+            vendor = "Trijicon", model = "ACOG TA31 M193 Chevron", version = "MOA, 4×",
+            ReticleUnit.MOA, 2.75, 4.4, 44.0,
+            ReticleStyle.TRIJICON_ACOG_CHEVRON_M193,
+            holdoverMarks = listOf(8.4, 13.6, 20.5, 29.3, 39.6),
+            windageMarks  = listOf(2.1, 1.65, 1.4, 1.2, 1.05)
+        ),
+        ReticlePreset(
+            vendor = "Trijicon", model = "ACOG TA11E .308 Chevron", version = "MOA, 3.5×",
+            ReticleUnit.MOA, 2.75, 4.7, 33.0,
+            ReticleStyle.TRIJICON_ACOG_CHEVRON_308,
+            holdoverMarks = listOf(8.3, 12.4, 17.0, 22.3, 28.4),
+            windageMarks  = listOf(2.1, 1.65, 1.4, 1.2, 1.05)
+        ),
+        // Trijicon ACOG 4x32 ".308 Crosshair" (TA01B, TA01NSN-308) — the .223 crosshair's layout
+        // with its own printed numbers and two openings in the bottom post (700 / 800 m); see
+        // drawTrijiconAcogCrosshair(). Same fields as the .223 crosshair.
+        ReticlePreset(
+            vendor = "Trijicon", model = "ACOG TA01B .308 Crosshair", version = "MOA, 4×",
+            ReticleUnit.MOA, 2.6, 0.4, 30.0,
+            ReticleStyle.TRIJICON_ACOG_CROSSHAIR_308,
+            holdoverMarks = listOf(1.1, 3.6, 6.6, 10.1, 14.0),
+            windageMarks  = listOf(3.95, 2.6, 1.95, 1.55),
+            postStart     = 7.85
+        ),
+        // Trijicon ACOG 3.5x35 .223 reticles — fixed 3.5×; see drawTrijiconAcogTa11Crosshair() and
+        // drawTrijiconAcogTa11Horseshoe(). Crosshair (TA11J): centre = 100 m; holdoverMarks =
+        // stadia for 300 – 1000 m, then the bottom post; windageMarks = half-widths of the solid
+        // ones (300 – 600 m); majorSpacing / minorSpacing = heavy bar / line; postStart = side
+        // bars. Horseshoe (TA11H): dot = 100 m, stadia 400 – 1000 m, majorSpacing = horseshoe
+        // outer radius, minorSpacing = dot radius, postStart = mil scale. The view stops short
+        // of the 900 and 1000 m stadia so that the nearer holds stay legible.
+        ReticlePreset(
+            vendor = "Trijicon", model = "ACOG TA11J .223 Crosshair", version = "MOA, 3.5×",
+            ReticleUnit.MOA, 2.5, 0.4, 46.0,
+            ReticleStyle.TRIJICON_ACOG_TA11_CROSSHAIR,
+            holdoverMarks = listOf(5.0, 9.3, 14.8, 21.9, 30.4, 40.9, 52.7, 66.0, 80.5),
+            windageMarks  = listOf(2.75, 2.05, 1.65, 1.4),
+            postStart     = 18.8
+        ),
+        ReticlePreset(
+            vendor = "Trijicon", model = "ACOG TA11H .223 Horseshoe", version = "MOA, 3.5×",
+            ReticleUnit.MOA, 4.15, 1.0, 46.0,
+            ReticleStyle.TRIJICON_ACOG_TA11_HORSESHOE,
+            holdoverMarks = listOf(9.0, 14.5, 21.6, 30.4, 40.9, 52.7, 66.0),
+            windageMarks  = listOf(2.05, 1.65, 1.4, 1.2, 1.05),
+            postStart     = 33.8
+        ),
+        // Trijicon VCOG 1-6x24 "Horseshoe Dot" for .223 / 55 gr (VC16-C-1600002) — first focal
+        // plane; see drawTrijiconVcogHorseshoe(). The dot is the 100 m zero; the stadia are 300–800 m,
+        // each 19 in wide at its range. majorSpacing = horseshoe outer radius, minorSpacing = dot
+        // radius, holdoverMarks / windageMarks = stadia and their half-widths, postStart = post tips.
+        ReticlePreset(
+            vendor = "Trijicon", model = "VCOG 1-6x24 Horseshoe Dot .223 55 gr", version = "MOA, FFP",
+            ReticleUnit.MOA, 16.6, 1.0, 50.0,
+            ReticleStyle.TRIJICON_VCOG_HORSESHOE,
+            holdoverMarks = listOf(4.1, 8.0, 13.15, 20.05, 29.0, 40.1),
+            windageMarks  = listOf(2.78, 2.08, 1.67, 1.4, 1.19, 1.04),
+            postStart     = 46.6
+        ),
+        // Trijicon VCOG 1-6x24 "Crosshair" for .223 / 55 gr (VC16-C-1600000) — first focal plane;
+        // see drawTrijiconVcogCrosshair(). The same BDC as the horseshoe dot above. majorSpacing =
+        // segments' outer radius, minorSpacing = half the centre bar, postStart = the heavy lines.
+        ReticlePreset(
+            vendor = "Trijicon", model = "VCOG 1-6x24 Crosshair .223 55 gr", version = "MOA, FFP",
+            ReticleUnit.MOA, 34.6, 8.3, 50.0,
+            ReticleStyle.TRIJICON_VCOG_CROSSHAIR,
+            holdoverMarks = listOf(4.1, 8.0, 13.15, 20.05, 29.0, 40.1),
+            windageMarks  = listOf(2.78, 2.08, 1.67, 1.4, 1.19, 1.04),
+            postStart     = 46.5
+        ),
+        // Trijicon "Segmented Circle" reticles for the VCOG and Credo scopes — first focal plane.
+        // The name covers two MOA designs, so those name their scopes: the VCOG 1-6x24's has a
+        // tree of wind crosses (VC16-C-1600035; drawTrijiconVcog16SegmentedCircle(); majorSpacing
+        // = hash and row pitch, minorSpacing = lower hash pitch); the VCOG 1-8x28 (VC18-C-2400001)
+        // and Credo HX 1-8x28 share the other. The MRAD one (VC18-C-2400003) is the same on the
+        // VCOG 1-8x28, Credo 1-8x28 and Credo 1-6x24 — see drawTrijiconVcogSegmentedCircle(), whose
+        // majorSpacing = long-hash interval and minorSpacing = hash pitch. vertExtent keeps the
+        // view inside where the scopes' stadia differ in length.
+        ReticlePreset(
+            vendor = "Trijicon", model = "Segmented Circle", version = "MOA, FFP — VCOG 1-6x24",
+            ReticleUnit.MOA, 15.0, 5.0, 50.0,
+            ReticleStyle.TRIJICON_VCOG16_SEGMENTED_CIRCLE
+        ),
+        ReticlePreset(
+            vendor = "Trijicon", model = "Segmented Circle", version = "MOA, FFP — VCOG / Credo HX 1-8x28",
+            ReticleUnit.MOA, 10.0, 2.0, 40.0,
+            ReticleStyle.TRIJICON_VCOG_SEGMENTED_CIRCLE
+        ),
+        ReticlePreset(
+            vendor = "Trijicon", model = "Segmented Circle", version = "MRAD, FFP",
+            ReticleUnit.MIL, 5.0, 1.0, 12.0,
+            ReticleStyle.TRIJICON_VCOG_SEGMENTED_CIRCLE
+        ),
+        // Trijicon Credo 1-6x24 "BDC Segmented Circle" for .223 / 55 gr (CR624-C-2900015 / -16) —
+        // second focal plane, true at 6×; see drawTrijiconCredoBdcSegmentedCircle(). majorSpacing =
+        // segments' outer radius, minorSpacing = dot radius, holdoverMarks / windageMarks = stadia
+        // (300 – 800 m) and their half-widths, postStart = the posts.
+        ReticlePreset(
+            vendor = "Trijicon", model = "Credo 1-6x24 BDC Segmented Circle .223 55 gr", version = "MOA, SFP",
+            ReticleUnit.MOA, 9.55, 0.25, 38.0,
+            ReticleStyle.TRIJICON_CREDO_BDC_SEGMENTED_CIRCLE,
+            holdoverMarks = listOf(3.3, 6.5, 10.7, 16.1, 23.0, 31.7),
+            windageMarks  = listOf(3.09, 2.33, 1.88, 1.57, 1.36, 1.19),
+            postStart     = 35.0,
+            sfpMagnification = 6.0,
+            sfpMinMagnification = 1.0
+        ),
+        // Trijicon AccuPoint (SFP, "measurements shown at highest magnification"), from Trijicon's
+        // dimension sheets. BAC Triangle Post: the triangle is 4.2 MOA wide and tall on the TR24
+        // 1-4x24 and 2.8 MOA on the TR25 1-6x24 (majorSpacing); its tip is the aiming point.
+        ReticlePreset(
+            vendor = "Trijicon", model = "AccuPoint Triangle Post", version = "MOA, SFP — TR24 1-4x24",
+            ReticleUnit.MOA, 4.2, 0.0, 24.0,
+            ReticleStyle.TRIJICON_TRIANGLE_POST,
+            sfpMagnification = 4.0,
+            sfpMinMagnification = 1.0
+        ),
+        ReticlePreset(
+            vendor = "Trijicon", model = "AccuPoint Triangle Post", version = "MOA, SFP — TR25 1-6x24",
+            ReticleUnit.MOA, 2.8, 0.0, 18.0,
+            ReticleStyle.TRIJICON_TRIANGLE_POST,
+            sfpMagnification = 6.0,
+            sfpMinMagnification = 1.0
+        ),
+        // AccuPoint TR24 1-4x24 Standard Duplex: 1 MOA crosshair, 0.9 MOA dot, 1.8 MOA posts with
+        // tips 18.4 MOA apart. German #4: 1 MOA crosshair, 0.9 MOA dot, 10 MOA posts left, right
+        // and bottom, 29 MOA apart. majorSpacing = post, minorSpacing = wire, postStart = centre
+        // to post, windageMarks[0] = dot radius.
+        ReticlePreset(
+            vendor = "Trijicon", model = "AccuPoint Duplex", version = "MOA, SFP — TR24 1-4x24",
+            ReticleUnit.MOA, 1.8, 1.0, 24.0,
+            ReticleStyle.TRIJICON_ACCUPOINT_DUPLEX,
+            windageMarks = listOf(0.45),
+            postStart    = 9.2,
+            sfpMagnification = 4.0,
+            sfpMinMagnification = 1.0
+        ),
+        ReticlePreset(
+            vendor = "Trijicon", model = "AccuPoint German #4", version = "MOA, SFP — TR24 1-4x24",
+            ReticleUnit.MOA, 10.0, 1.0, 36.0,
+            ReticleStyle.TRIJICON_ACCUPOINT_GERMAN4,
+            windageMarks = listOf(0.45),
+            postStart    = 14.5,
+            sfpMagnification = 4.0,
+            sfpMinMagnification = 1.0
         ),
         // Trijicon reflex sights — plain dots; sizes from Trijicon's "Miniature Red Dot Reticle
         // Comparison" sheet (PML5014: RMR 1.0 / 3.25 / 6.5 MOA, SRO 1.0 / 2.5 / 5.0 MOA) and the
@@ -1286,13 +1805,24 @@ object Ballistics {
         // holdoverMarks[0] = bottom post. The Viper HD 5-25x50's VMR-3 has its own sheet and
         // is calibrated at 20× — it is not this preset.
         ReticlePreset(
-            vendor = "Vortex", model = "VMR-3", version = "MOA, SFP",
+            vendor = "Vortex", model = "VMR-3", version = "MOA, SFP — Viper HD 3-15x44",
             ReticleUnit.MOA, 4.0, 2.0, 31.3,
             ReticleStyle.VORTEX_VMR3,
             holdoverMarks = listOf(30.0),
             postStart     = 18.0,
             sfpMagnification = 15.0,
             sfpMinMagnification = 3.0
+        ),
+        // The same etching on the Viper HD 5-25x50: Vortex's sheets for it (VTX_VPR-52503 MOA,
+        // VTX_VPR-52504 MRAD) print the same positions, valid at 20× — not the scope's top power.
+        ReticlePreset(
+            vendor = "Vortex", model = "VMR-3", version = "MOA, SFP — Viper HD 5-25x50",
+            ReticleUnit.MOA, 4.0, 2.0, 31.3,
+            ReticleStyle.VORTEX_VMR3,
+            holdoverMarks = listOf(30.0),
+            postStart     = 18.0,
+            sfpMagnification = 20.0,
+            sfpMinMagnification = 5.0
         ),
         // Vortex VMR-3 MRAD — Viper HD 3-15x44 (VPR-31503), SFP, valid at 15×. The same layout
         // as the MOA reticle above with its own round MRAD values (not a conversion), measured
@@ -1302,13 +1832,24 @@ object Ballistics {
         // 0.5 MRAD thick posts on the left and right from 5 MRAD and at the bottom from 9 MRAD;
         // 0.04 MRAD illuminated center dot. vertExtent is the sheet's own field of view.
         ReticlePreset(
-            vendor = "Vortex", model = "VMR-3", version = "MRAD, SFP",
+            vendor = "Vortex", model = "VMR-3", version = "MRAD, SFP — Viper HD 3-15x44",
             ReticleUnit.MIL, 1.0, 0.5, 9.3,
             ReticleStyle.VORTEX_VMR3,
             holdoverMarks = listOf(9.0),
             postStart     = 5.0,
             sfpMagnification = 15.0,
             sfpMinMagnification = 3.0
+        ),
+        // The same etching on the Viper HD 5-25x50: Vortex's sheets for it (VTX_VPR-52503 MOA,
+        // VTX_VPR-52504 MRAD) print the same positions, valid at 20× — not the scope's top power.
+        ReticlePreset(
+            vendor = "Vortex", model = "VMR-3", version = "MRAD, SFP — Viper HD 5-25x50",
+            ReticleUnit.MIL, 1.0, 0.5, 9.3,
+            ReticleStyle.VORTEX_VMR3,
+            holdoverMarks = listOf(9.0),
+            postStart     = 5.0,
+            sfpMagnification = 20.0,
+            sfpMinMagnification = 5.0
         ),
         // Vortex VMR-4 — Viper HD 5-25x50 FFP. CORRECTED (was previously implemented as a
         // dot-grid Christmas tree, copying the EBR-7C assumption — wrong design). The real
@@ -1689,8 +2230,11 @@ object Ballistics {
         "SIG Sauer Tango-MSR MOA Milling 2.0 (MOA, FFP)"   to "SIG Sauer Milling 2.0 (MOA, FFP)",
         "Vortex Dead-Hold 2A BDC 1-4x24 (MOA, SFP)"        to "Vortex Dead-Hold 2A BDC (MOA, SFP)",
         "Vortex Strike Eagle AR-BDC3 (MOA, SFP)"           to "Vortex AR-BDC3 (MOA, SFP)",
-        "Vortex VMR-3 Viper HD 3-15x44 (MOA, SFP)"         to "Vortex VMR-3 (MOA, SFP)",
-        "Vortex VMR-3 Viper HD 3-15x44 (MRAD, SFP)"        to "Vortex VMR-3 (MRAD, SFP)",
+        "Vortex VMR-3 Viper HD 3-15x44 (MOA, SFP)"         to "Vortex VMR-3 (MOA, SFP — Viper HD 3-15x44)",
+        "Vortex VMR-3 Viper HD 3-15x44 (MRAD, SFP)"        to "Vortex VMR-3 (MRAD, SFP — Viper HD 3-15x44)",
+        // v2.30 names, before the Viper HD 5-25x50 (calibrated at 20×) got presets of its own.
+        "Vortex VMR-3 (MOA, SFP)"  to "Vortex VMR-3 (MOA, SFP — Viper HD 3-15x44)",
+        "Vortex VMR-3 (MRAD, SFP)" to "Vortex VMR-3 (MRAD, SFP — Viper HD 3-15x44)",
         // Split by scope in v2.30; the single preset was calibrated at 12× like this one.
         "Vortex Dead-Hold BDC (MOA, SFP)" to "Vortex Dead-Hold BDC (MOA, SFP — Crossfire II 4-12x44)",
         // Removed in v2.30: the same EBR-7C with a longer horizontal stadia.

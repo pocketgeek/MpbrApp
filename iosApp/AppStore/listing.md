@@ -36,7 +36,7 @@ SEE THE RESULTS
 • Optional target distance with drop, holdover, velocity and energy at that exact range
 
 DOPE CARDS WITH YOUR RETICLE
-• 135 scope and red-dot reticles, drawn from the manufacturers' subtension diagrams
+• 188 scope and red-dot reticles, drawn from the manufacturers' subtension diagrams
 • Color-coded holdover dots placed where the bullet actually lands on the reticle, including wind drift
 • Second-focal-plane reticles rescaled to the magnification you're actually using
 • Save the DOPE card to Photos, share it, or print it, with your own title and notes
@@ -54,9 +54,20 @@ MPBR Calculator is a planning aid. Always confirm your zero and holdovers on the
 
 (No manufacturer or competitor names: Apple rejects trademarked terms in keywords.)
 
-## What's New (for this first version)
+## What's New
 
-First iOS release.
+First version (2.18): `First iOS release.`
+
+2.31 (the previous iOS release was 2.24, so this covers everything since):
+
+```
+- New reticle picker: choose by Vendor, Reticle and Version, and the card prints exactly what you picked
+- 188 reticles (was 37): Vortex, Leupold, Burris, SIG, Nightforce, Athlon, Trijicon, Primary Arms, Nikon, Zeiss, Bushnell, Kahles, Schmidt & Bender, Steiner, Aimpoint and more, each drawn from its maker's own sheet or manual
+- Second-focal-plane scopes get a second DOPE page showing your holdovers at each magnification
+- "Default" buttons restore a load's factory velocity, BC, weight, sight height and vital zone after you edit them
+- Vortex EBR-7C, AR-BDC3 and Dead-Hold BDC redrawn from Vortex's own sheets; Dead-Hold BDC is now per scope, so holdovers are right on every model
+- Fixed holdover labels that printed on top of each other
+```
 
 ## App Privacy (App Store Connect → App Privacy)
 

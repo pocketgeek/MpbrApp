@@ -23,12 +23,11 @@ SCOPES       = ["https://www.googleapis.com/auth/androidpublisher"]
 
 # Update this before each release (max 500 characters)
 RELEASE_NOTES = """\
-New reticle picker and 135 reticles (v2.30)
+53 more reticles: 188 in all (v2.31)
 
-- Pick a reticle by Vendor, Reticle and Version; charts print exactly what the picker says
-- 135 reticles (was 39): more Vortex, Leupold, Burris and SIG, plus Nightforce, Nikon, Zeiss, Trijicon, Aimpoint, Athlon and Primary Arms
-- Vortex Dead-Hold BDC is now per scope, so holdovers are right on 3-9x and 6-18x models
-- Fixed a crash when exporting some SFP charts, and overlapping holdover labels
+- Athlon APRS and APLR families, Nightforce MIL-XT and MIL-R, Trijicon ACOG, VCOG, Credo and AccuPoint, Primary Arms ACSS Raptor G2, Griffin and Nova, Bushnell Deploy MOA, Kahles SKMR, Schmidt & Bender P4FL, Steiner and Burris SCR
+- Vortex VMR-3 for the Viper HD 5-25x50 (true at 20x)
+- Every reticle is drawn from its maker's own sheet or manual
 """
 
 def main():

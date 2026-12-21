@@ -357,11 +357,12 @@ fun MpbrScreen(platform: MpbrPlatform) {
         tableStep       = s.tableStep
         dopeTitle       = s.dopeTitle
         dopeNotes       = s.dopeNotes
-        selectedReticleName = s.reticleName ?: ""
         // The derived selectedReticle val won't recompute until the next
         // composition, so resolve the restored reticle locally for the
-        // magnification fallback.
-        val restoredReticle = Ballistics.RETICLE_PRESETS.find { it.name == s.reticleName }
+        // magnification fallback. reticlePreset() also maps the names of
+        // presets that have since been removed onto their replacements.
+        val restoredReticle = Ballistics.reticlePreset(s.reticleName)
+        selectedReticleName = restoredReticle?.name ?: ""
         currentMag      = s.currentMag.ifEmpty {
             restoredReticle?.let { if (it.sfpMagnification > 0.0) formatNum(it.sfpMagnification) else "" } ?: ""
         }
@@ -1239,34 +1240,68 @@ private fun SimpleDropdown(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Cascading picker (Vendor → Reticle → Version), the reticle counterpart of
+ * [AmmoPresetDropdown]. Reticle is the reticle type as its maker names it; Version tells
+ * presets of one type apart (unit and focal plane — a scope model only where the same
+ * reticle differs between scopes). A step with a single answer is filled in, so most
+ * reticles take two picks.
+ */
 @Composable
 private fun ReticleDropdown(
     selected: Ballistics.ReticlePreset?,
     onSelect: (Ballistics.ReticlePreset?) -> Unit
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    val presets = Ballistics.RETICLE_PRESETS
+    var vendor by remember { mutableStateOf(selected?.vendor) }
+    var model  by remember { mutableStateOf(selected?.model) }
 
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
-        OutlinedTextField(
-            value         = selected?.name ?: "None",
-            onValueChange = {},
-            readOnly      = true,
-            label         = { Text("Reticle") },
-            trailingIcon  = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier      = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-        )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text    = { Text("None") },
-                onClick = { onSelect(null); expanded = false }
-            )
-            for (r in Ballistics.RETICLE_PRESETS) {
-                DropdownMenuItem(
-                    text    = { Text(r.name) },
-                    onClick = { onSelect(r); expanded = false }
-                )
+    // Keep the pickers in sync when the selection changes from outside (session loaded).
+    LaunchedEffect(selected) {
+        vendor = selected?.vendor
+        model  = selected?.model
+    }
+
+    fun modelsOf(v: String?) = presets.filter { it.vendor == v }.map { it.model }.distinct()
+    val modelsOfVendor = remember(vendor) { modelsOf(vendor).sortedBy { it.lowercase() } }
+    val versionsOfModel = remember(vendor, model) {
+        presets.filter { it.vendor == vendor && it.model == model }
+    }
+    fun pickModel(v: String, m: String) {
+        model = m
+        presets.singleOrNull { it.vendor == v && it.model == m }?.let(onSelect)
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SimpleDropdown(
+            label   = "Vendor",
+            display = vendor ?: "None",
+            options = listOf("None") + Ballistics.RETICLE_VENDORS,
+            onPick  = { picked ->
+                if (picked == "None") {
+                    vendor = null; model = null; onSelect(null)
+                } else if (picked != vendor) {
+                    vendor = picked; model = null
+                    modelsOf(picked).singleOrNull()?.let { pickModel(picked, it) }
+                }
             }
+        )
+        val v = vendor
+        if (v != null) {
+            SimpleDropdown(
+                label   = "Reticle",
+                display = model ?: "Select…",
+                options = modelsOfVendor,
+                onPick  = { pickModel(v, it) }
+            )
+        }
+        if (v != null && model != null) {
+            SimpleDropdown(
+                label   = "Version",
+                display = selected?.takeIf { it.vendor == v && it.model == model }?.version ?: "Select…",
+                options = versionsOfModel.map { it.version },
+                onPick  = { picked -> onSelect(versionsOfModel.first { it.version == picked }) }
+            )
         }
     }
 }

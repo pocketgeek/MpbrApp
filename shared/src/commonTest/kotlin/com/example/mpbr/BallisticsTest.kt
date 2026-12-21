@@ -383,11 +383,106 @@ class BallisticsTest {
     }
 
     @Test
+    fun reticlePickerFieldsIdentifyEveryPreset() {
+        val presets = Ballistics.RETICLE_PRESETS
+        for (r in presets) {
+            assertTrue("${r.name}: vendor, model and version must be set",
+                r.vendor.isNotBlank() && r.model.isNotBlank() && r.version.isNotBlank())
+        }
+        // The chart label and the saved id are the picker's three answers on one line.
+        val ebr7c = presets.single { it.vendor == "Vortex" && it.model == "EBR-7C" && it.version == "MRAD, FFP" }
+        assertEquals("Vortex EBR-7C (MRAD, FFP)", ebr7c.name)
+        assertEquals("Vortex EBR-7C (MRAD, FFP)", ebr7c.copy(vertExtent = 20.0).name)
+        val spider = presets.first { it.vendor == Ballistics.OTHER_RETICLE_VENDOR }
+        assertEquals("\"Other\" is a picker group, not part of the name", "${spider.model} (${spider.version})", spider.name)
+        // Vendor → Reticle → Version must lead to exactly one preset.
+        val dupes = presets.groupBy { Triple(it.vendor, it.model, it.version) }.filterValues { it.size > 1 }
+        assertTrue("picker paths shared by several presets: ${dupes.keys}", dupes.isEmpty())
+        // One vendor name per maker (no "SIG" next to "SIG Sauer"), "Other" last.
+        assertEquals(presets.map { it.vendor }.toSet(), Ballistics.RETICLE_VENDORS.toSet())
+        assertEquals(Ballistics.OTHER_RETICLE_VENDOR, Ballistics.RETICLE_VENDORS.last())
+        assertEquals(
+            listOf("German ZB26/ZB30 AA Spider Sight (MOA, 1×)", "U.S. 2.36\" Bazooka D7161556 (MOA, 1×)"),
+            presets.filter { it.vendor == Ballistics.OTHER_RETICLE_VENDOR }.map { it.name }
+        )
+    }
+
+    @Test
+    fun savedReticleNamesResolveIncludingRenamedAndRemovedPresets() {
+        for (r in Ballistics.RETICLE_PRESETS) assertEquals(r.name, r, Ballistics.reticlePreset(r.name))
+        assertEquals(null, Ballistics.reticlePreset(null))
+        assertEquals(null, Ballistics.reticlePreset(""))
+        assertEquals(null, Ballistics.reticlePreset("No such reticle"))
+
+        // Every reticle name v2.29 could save in a session. Since then names are built from
+        // the picker fields (and the Razor HD Gen II EBR-7C presets are gone), so many of these
+        // are no longer a preset's name — each must still load a reticle.
+        val v229 = listOf(
+            "Burris Fullfield Plex (MOA, SFP)",
+            "Burris Fullfield Ballistic E3 (MOA, SFP)",
+            "Burris RT-3 Ballistic 3X (MOA, 3x)",
+            "Burris RT-6 Ballistic AR (MIL, SFP)",
+            "EOTech VUDU HC1 (MOA, SFP)",
+            "EOTech VUDU MD6 (MOA, SFP)",
+            "EOTech VUDU MR5 (MRAD, FFP)",
+            "EOTech VUDU 3-9×32 MR5 (MRAD, SFP)",
+            "Firefield RapidStrike Circle Dot (MOA, SFP)",
+            "Firefield RapidStrike CR1 1-10x24 (MOA, SFP)",
+            "German ZB26/ZB30 AA Spider Sight (MOA, 1×)",
+            "Holosun 510C (2 MOA / 65 MOA)",
+            "Holosun 510C (65 MOA ring only)",
+            "Holosun 507 COMP (2 MOA / 8-20-32 MOA CRS)",
+            "Holosun 507 COMP (32 MOA ring only)",
+            "Holosun 507K (2 MOA / 32 MOA)",
+            "Holosun 507K (32 MOA ring only)",
+            "Leupold VX-Freedom MOA-Ring 1.5-4x20 (MOA, SFP)",
+            "Primary Arms GLx 2X ACSS CQB-M5 5.56 (MOA, 2×)",
+            "SIG Sauer Tango SPR BDC1 (MOA, SFP)",
+            "SIG Sauer Tango SPR FL-4 (MOA, SFP)",
+            "SIG Sauer Tango-MSR MRAD Milling 2.0 (MRAD, FFP)",
+            "SIG Sauer Tango-MSR MOA Milling 2.0 (MOA, FFP)",
+            "Trijicon ACOG TA31 Donut (MOA, 4×)",
+            "U.S. 2.36\" Bazooka D7161556 (MOA, 1×)",
+            "UUQ Ranger ER Arrow BDC (MOA, 3×)",
+            "Viridian MDS25 BRC (MOA, 1×)",
+            "Vortex Dead-Hold BDC (MOA, SFP)",
+            "Vortex Dead-Hold 2A BDC 1-4x24 (MOA, SFP)",
+            "Vortex EBR-7C (MOA, FFP)",
+            "Vortex EBR-7C (MRAD, FFP)",
+            "Vortex EBR-7C Razor HD Gen II (MOA, FFP)",
+            "Vortex EBR-7C Razor HD Gen II (MRAD, FFP)",
+            "Vortex EBR-2C (MOA, FFP)",
+            "Vortex EBR-2C (MRAD, FFP)",
+            "Vortex Spitfire AR DRT (MOA, 1×)",
+            "Vortex Strike Eagle AR-BDC3 (MOA, SFP)",
+            "Vortex VMR-3 Viper HD 3-15x44 (MOA, SFP)",
+            "Vortex VMR-3 Viper HD 3-15x44 (MRAD, SFP)",
+            "Vortex VMR-4 (MOA, FFP)",
+            "Vortex VMR-4 (MRAD, FFP)",
+        )
+        for (old in v229) assertTrue("a session saved with \"$old\" would lose its reticle", Ballistics.reticlePreset(old) != null)
+        fun now(old: String) = Ballistics.reticlePreset(old)?.name
+        assertEquals("Vortex VMR-3 (MRAD, SFP)", now("Vortex VMR-3 Viper HD 3-15x44 (MRAD, SFP)"))
+        assertEquals("EOTech MR5 (MRAD, SFP)", now("EOTech VUDU 3-9×32 MR5 (MRAD, SFP)"))
+        assertEquals("EOTech MR5 (MRAD, FFP)", now("EOTech VUDU MR5 (MRAD, FFP)"))
+        assertEquals("SIG Sauer Milling 2.0 (MOA, FFP)", now("SIG Sauer Tango-MSR MOA Milling 2.0 (MOA, FFP)"))
+        assertEquals("Holosun 507K (2 MOA dot / 32 MOA ring)", now("Holosun 507K (2 MOA / 32 MOA)"))
+        assertEquals("Holosun 507K (32 MOA ring only)", now("Holosun 507K (32 MOA ring only)"))
+        assertEquals("Vortex EBR-7C (MOA, FFP)", now("Vortex EBR-7C Razor HD Gen II (MOA, FFP)"))
+        assertEquals("Vortex EBR-7C (MRAD, FFP)", now("Vortex EBR-7C Razor HD Gen II (MRAD, FFP)"))
+        // A renamed preset keeps its drawing: same unit, style and SFP calibration as before.
+        val vmr3 = Ballistics.reticlePreset("Vortex VMR-3 Viper HD 3-15x44 (MOA, SFP)")!!
+        assertEquals(Ballistics.ReticleStyle.VORTEX_VMR3, vmr3.style)
+        assertEquals(Ballistics.ReticleUnit.MOA, vmr3.unit)
+        assertEquals(15.0, vmr3.sfpMagnification, 0.0)
+    }
+
+    @Test
     fun ebr7cPresetsDescribeAStadiaThatEndsBeforeItsPosts() {
         val ebr7c = Ballistics.RETICLE_PRESETS.filter {
             it.style == Ballistics.ReticleStyle.VORTEX_EBR7C_MRAD_TREE || it.style == Ballistics.ReticleStyle.VORTEX_EBR7C_MOA_TREE
         }
-        assertEquals("two scopes x two units", 4, ebr7c.size)
+        assertEquals("one preset per unit", listOf(Ballistics.ReticleUnit.MOA, Ballistics.ReticleUnit.MIL), ebr7c.map { it.unit })
         for (r in ebr7c) {
             val mil = r.unit == Ballistics.ReticleUnit.MIL
             val stadiaEnd = r.windageMarks.first()

@@ -60,10 +60,15 @@ final class AppStoreScreenshots: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.07)).tap()
         sleep(1)
 
-        tapCenter(app.textViews["Reticle"])
-        let mr5 = element("EOTech VUDU MR5 (MRAD, FFP)")
-        XCTAssertTrue(mr5.waitForExistence(timeout: 5))
-        tapCenter(mr5)
+        // Vendor → Reticle → Version
+        for (field, option) in [("Vendor", "EOTech"), ("Reticle", "MR5"), ("Version", "MRAD, FFP")] {
+            let f = app.textViews[field]
+            XCTAssertTrue(f.waitForExistence(timeout: 5), "no \(field) field")
+            tapCenter(f)
+            let item = element(option)
+            XCTAssertTrue(item.waitForExistence(timeout: 5), "no \(option) in the \(field) menu")
+            tapCenter(item)
+        }
 
         let wind = app.textViews["Crosswind (mph, + L→R / − R→L)"]
         scrollTo(wind)

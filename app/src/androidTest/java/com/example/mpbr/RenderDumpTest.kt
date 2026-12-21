@@ -69,7 +69,7 @@ class RenderDumpTest {
             save("${tag}_windy", buildReticleBitmap(windy, r))
             if (r.sfpMagnification > 0.0) save("${tag}_mag60", buildReticleBitmap(windy, r, magFactor = 0.6))
         }
-        val deadHold = Ballistics.RETICLE_PRESETS.first { it.style == Ballistics.ReticleStyle.BDC }
+        val deadHold = Ballistics.reticlePreset("Vortex Dead-Hold BDC (MOA, SFP — Crossfire II 4-12x44)")!!
         val milRet   = Ballistics.RETICLE_PRESETS.first { it.unit == Ballistics.ReticleUnit.MIL }
         val row300   = calm.trajectoryTable.first { it.rangeYards == 300 }
         save("reticle_target_row", buildReticleBitmap(calm, deadHold, targetOnlyRow = row300))

@@ -55,7 +55,29 @@ final class MPBRUITests: XCTestCase {
         let save = element("Save session")
         var n = 0
         while !onScreen(save) && n < 15 { app.swipeDown(); sleep(1); n += 1 }
+        // "On screen" is not yet "at rest at the top": the list can still be coasting, or
+        // have stopped a few points short with the icon half under the status bar, and a
+        // tap then misses it. Swipe until a swipe no longer moves the icon.
+        var y = settledMinY(save)
+        for _ in 0..<5 {
+            app.swipeDown()
+            let now = settledMinY(save)
+            if abs(now - y) < 0.5 { break }
+            y = now
+        }
         XCTAssertTrue(onScreen(save), "could not scroll back to the top")
+    }
+
+    /// The top edge of [e] once it has stopped moving (fling or bounce settled).
+    private func settledMinY(_ e: XCUIElement) -> CGFloat {
+        var y = e.frame.minY
+        for _ in 0..<20 {
+            usleep(250_000)
+            let now = e.frame.minY
+            if abs(now - y) < 0.5 { return now }
+            y = now
+        }
+        return y
     }
 
     func testMainFlow() throws {
@@ -67,17 +89,30 @@ final class MPBRUITests: XCTestCase {
         tree.lifetime = .keepAlways
         add(tree)
 
-        // Pick an SFP reticle (reveals the magnification field).
+        // Pick an SFP reticle (reveals the magnification field) through the
+        // Vendor → Reticle → Version cascade.
         // Compose text fields surface as TextViews: label = field label, value = content.
+        let vendorField = app.textViews["Vendor"]
+        XCTAssertEqual(vendorField.value as? String, "None")
+        XCTAssertFalse(app.textViews["Reticle"].exists, "Reticle step shown before a vendor is picked")
+        vendorField.tap()
+        let eotech = element("EOTech")
+        XCTAssertTrue(eotech.waitForExistence(timeout: 5))
+        shot("02_vendor_menu")
+        eotech.tap()
         let reticleField = app.textViews["Reticle"]
-        XCTAssertEqual(reticleField.value as? String, "None")
+        XCTAssertTrue(reticleField.waitForExistence(timeout: 5))
+        XCTAssertEqual(reticleField.value as? String, "Select…")
         reticleField.tap()
-        let hc1 = element("EOTech VUDU HC1 (MOA, SFP)")
+        let hc1 = element("HC1")
         XCTAssertTrue(hc1.waitForExistence(timeout: 5))
         shot("02_reticle_menu")
         hc1.tap()
+        // The HC1 comes in one version, so that step is filled in.
         XCTAssertTrue(app.textViews["Current Magnification (9× calibrated)"].waitForExistence(timeout: 5))
-        XCTAssertEqual(reticleField.value as? String, "EOTech VUDU HC1 (MOA, SFP)")
+        XCTAssertEqual(vendorField.value as? String, "EOTech")
+        XCTAssertEqual(reticleField.value as? String, "HC1")
+        XCTAssertEqual(app.textViews["Version"].value as? String, "MOA, SFP")
         shot("03_reticle_picked")
 
         let calculate = element("Calculate")
@@ -94,15 +129,17 @@ final class MPBRUITests: XCTestCase {
         scrollTo(save)
         shot("07_export_buttons")
         tapCenter(save)
-        XCTAssertTrue(element("Saved to Photos").waitForExistence(timeout: 10), "no save confirmation")
+        // An SFP reticle's chart has a second page (holdovers by magnification).
+        XCTAssertTrue(element("Saved 2 pages to Photos").waitForExistence(timeout: 10), "no save confirmation")
         shot("08_saved_snackbar")
 
         tapCenter(element("Share DOPE Chart"))
         let sheet = app.otherElements["ShareSheet.RemoteContainerView"]
         XCTAssertTrue(sheet.waitForExistence(timeout: 10), "share sheet did not open")
-        // The shared item is a named file, as on Android.
-        XCTAssertTrue(app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label BEGINSWITH %@", "DOPE_M80")).firstMatch.waitForExistence(timeout: 5))
+        // Both pages are shared (the chart and, for this SFP reticle, the holdovers by
+        // magnification). The sheet sums several items up; a single page would show its
+        // file name (DOPE_M80…), as on Android.
+        XCTAssertTrue(element("2 Images").waitForExistence(timeout: 5), "share sheet does not list both pages")
         shot("09_share_sheet")
         app.otherElements["PopoverDismissRegion"].tap()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 10), "share sheet did not close")

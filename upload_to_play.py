@@ -23,11 +23,12 @@ SCOPES       = ["https://www.googleapis.com/auth/androidpublisher"]
 
 # Update this before each release (max 500 characters)
 RELEASE_NOTES = """\
-Vortex VMR-3, MOA and MRAD (v2.29)
+New reticle picker and 135 reticles (v2.30)
 
-- Added the Vortex VMR-3 for the Viper HD 3-15x44 in MRAD, alongside the MOA version from v2.28 (SFP, calibrated at 15x)
-- Both are drawn from Vortex's subtension sheets for that scope
-- Their DOPE charts get the holdovers-by-magnification page, 3x to 15x
+- Pick a reticle by Vendor, Reticle and Version; charts print exactly what the picker says
+- 135 reticles (was 39): more Vortex, Leupold, Burris and SIG, plus Nightforce, Nikon, Zeiss, Trijicon, Aimpoint, Athlon and Primary Arms
+- Vortex Dead-Hold BDC is now per scope, so holdovers are right on 3-9x and 6-18x models
+- Fixed a crash when exporting some SFP charts, and overlapping holdover labels
 """
 
 def main():

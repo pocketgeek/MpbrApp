@@ -354,6 +354,63 @@ private fun drawEbr7c(
 }
 
 /**
+ * Vortex VMR-3 MOA as etched on the Viper HD 3-15x44 (SFP, values at 15x), drawn inside the
+ * scope-circle clip. Read off the vector artwork of Vortex's subtension sheet for that scope
+ * (VTX_VPR-31502_VMR-3_MOA_RS_I_RI_ST): the reticle is one outline whose coordinates, scaled
+ * by the printed 18 MOA dimension, land on the other printed values — 0.3 MOA lines, 1.7 MOA
+ * posts, hashes 0.7 and 1.5 MOA long, bottom post at 30 MOA.
+ *
+ * Layout: a continuous thin crosshair; hashes every minorSpacing along the left, right and
+ * bottom arms, long at every majorSpacing and short between, the last one a full step short
+ * of the post; square-ended thick posts on the left and right from postStart and at the
+ * bottom from holdoverMarks[0]; the top arm is a plain line to the edge. Nothing is numbered.
+ * The illuminated center dot is 0.13 MOA across — smaller than the line it sits on — so it
+ * isn't drawn (the sheet enlarges it to show where it is).
+ */
+private fun drawVmr3(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
+) {
+    val line      = 0.3f    // crosshair and hash thickness
+    val postThick = 1.7f
+    val longHalf  = 0.75f   // half-length of the hashes at every majorSpacing
+    val shortHalf = 0.35f   //   and of the ones between
+
+    val minor = reticle.minorSpacing.toFloat()
+    val perMajor = if (minor > 0f) (reticle.majorSpacing / reticle.minorSpacing).roundToInt().coerceAtLeast(1) else 1
+    val hPost = reticle.postStart.toFloat() * ppu
+    val bPost = (reticle.holdoverMarks.firstOrNull() ?: reticle.postStart).toFloat() * ppu
+    val edge  = r + s * 4f
+
+    val lineW    = (line * ppu).coerceAtLeast(s * 0.75f)
+    val postHalf = (postThick * ppu / 2f).coerceAtLeast(lineW * 1.5f)
+    val longPx   = (longHalf * ppu).coerceAtLeast(lineW / 2f + s * 1.2f)
+    val shortPx  = (shortHalf * ppu).coerceAtLeast(lineW / 2f + s * 0.6f)
+    val pLine = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = lineW }
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+
+    cv.drawLine(cx - hPost, cy, cx + hPost, cy, pLine)
+    cv.drawLine(cx, cy - edge, cx, cy + bPost, pLine)
+    cv.drawRect(cx - edge, cy - postHalf, cx - hPost, cy + postHalf, pFill)
+    cv.drawRect(cx + hPost, cy - postHalf, cx + edge, cy + postHalf, pFill)
+    cv.drawRect(cx - postHalf, cy + bPost, cx + postHalf, cy + edge, pFill)
+
+    // Hashes at n × minorSpacing for every n that falls short of the post at [end] px.
+    fun hashes(end: Float, draw: (d: Float, half: Float) -> Unit) {
+        if (minor <= 0f) return
+        var n = 1
+        while (n * minor * ppu < end - minor * ppu * 0.01f) {
+            draw(n * minor * ppu, if (n % perMajor == 0) longPx else shortPx)
+            n++
+        }
+    }
+    hashes(hPost) { d, half ->
+        cv.drawLine(cx + d, cy - half, cx + d, cy + half, pLine)
+        cv.drawLine(cx - d, cy - half, cx - d, cy + half, pLine)
+    }
+    hashes(bPost) { d, half -> cv.drawLine(cx - half, cy + d, cx + half, cy + d, pLine) }
+}
+
+/**
  * Draws a scope-circle reticle illustration with holdover callouts into [cv].
  * The section spans [sectionTop]..[sectionTop]+[sectionH] at full bitmap width [w].
  */
@@ -1119,6 +1176,9 @@ private fun drawReticleSection(
             Ballistics.ReticleStyle.VORTEX_EBR7C_MRAD_TREE,
             Ballistics.ReticleStyle.VORTEX_EBR7C_MOA_TREE ->
                 drawEbr7c(cv, cx, cy, r.toFloat(), ppu, s, reticle)
+
+            Ballistics.ReticleStyle.VORTEX_VMR3 ->
+                drawVmr3(cv, cx, cy, r.toFloat(), ppu, s, reticle)
 
             Ballistics.ReticleStyle.VORTEX_VMR4_MRAD_TREE -> {
                 // Real VMR-4 MRAD reticle (Vortex manual M-00359-0): ladder crosshair with

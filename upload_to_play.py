@@ -23,11 +23,10 @@ SCOPES       = ["https://www.googleapis.com/auth/androidpublisher"]
 
 # Update this before each release (max 500 characters)
 RELEASE_NOTES = """\
-Vortex EBR-7C redrawn (v2.27)
+New reticle: Vortex VMR-3 (v2.28)
 
-- Vortex EBR-7C (MOA and MRAD) redrawn from Vortex's reticle manuals: open center, wind-dot tree that widens in steps, correct stadia and posts
-- New: EBR-7C for the Razor HD Gen II (MOA and MRAD)
-- The existing EBR-7C presets now match the Venom and Strike Eagle 5-25x56; saved sessions keep working
+- Added the Vortex VMR-3 MOA for the Viper HD 3-15x44 (SFP, calibrated at 15x), drawn from Vortex's subtension sheet for that scope
+- Its DOPE chart gets the holdovers-by-magnification page, 3x to 15x
 """
 
 def main():

@@ -34,7 +34,7 @@ object Ballistics {
     enum class AmmoCategory { RIFLE, RIMFIRE, PISTOL, SHOTGUN }
 
     enum class ReticleUnit  { MIL, MOA }
-    enum class ReticleStyle { HASH, DOT, CHRISTMAS_TREE, BDC, DRT, BRC, AR_BDC3, FIREFIELD_CIRCLE_DOT, DUPLEX, BALLISTIC_E3, BALLISTIC_3X, SIG_FL4, ACOG_CHEVRON, ACOG_DONUT, CHEVRON_BDC, LEAD_RINGS, SPIDER_SIGHT, RING_BDC, SIG_MRAD_MILLING, SIG_MOA_MILLING, EOTECH_MR5_TREE, VORTEX_EBR7C_MOA_TREE, VORTEX_EBR7C_MRAD_TREE, VORTEX_VMR4_MOA_TREE, VORTEX_VMR4_MRAD_TREE, VORTEX_EBR2C_MOA_TREE, VORTEX_EBR2C_MRAD_TREE, HOLOSUN_510C, HOLOSUN_507COMP, HOLOSUN_507K, EOTECH_HC1, EOTECH_MD6, VORTEX_DEADHOLD_2A, PA_ACSS_CQB_M5 }
+    enum class ReticleStyle { HASH, DOT, CHRISTMAS_TREE, BDC, DRT, BRC, AR_BDC3, FIREFIELD_CIRCLE_DOT, DUPLEX, BALLISTIC_E3, BALLISTIC_3X, SIG_FL4, ACOG_CHEVRON, ACOG_DONUT, CHEVRON_BDC, LEAD_RINGS, SPIDER_SIGHT, RING_BDC, SIG_MRAD_MILLING, SIG_MOA_MILLING, EOTECH_MR5_TREE, VORTEX_EBR7C_MOA_TREE, VORTEX_EBR7C_MRAD_TREE, VORTEX_VMR4_MOA_TREE, VORTEX_VMR4_MRAD_TREE, VORTEX_EBR2C_MOA_TREE, VORTEX_EBR2C_MRAD_TREE, HOLOSUN_510C, HOLOSUN_507COMP, HOLOSUN_507K, EOTECH_HC1, EOTECH_MD6, VORTEX_DEADHOLD_2A, PA_ACSS_CQB_M5, VORTEX_VMR3 }
 
     /**
      * Describes a scope reticle for DOPE chart illustration.
@@ -635,6 +635,28 @@ object Ballistics {
             holdoverMarks = listOf(2.41, 5.62, 9.54, 14.66),
             sfpMagnification = 8.0,
             sfpMinMagnification = 1.0
+        ),
+        // Vortex VMR-3 MOA — Viper HD 3-15x44 (VPR-31502), SFP, valid at 15× (product manual
+        // M-00360: "you would need to be on the highest magnification (2-10x and 3-15x)").
+        // Measured from the vector artwork of Vortex's subtension sheet for this scope
+        // (VTX_VPR-31502_VMR-3_MOA_RS_I_RI_ST, linked from the product page), scaled by its
+        // printed 18 MOA dimension; every edge lands on the printed values. Continuous thin
+        // crosshair (0.3 MOA), hashes every 2 MOA on the left, right and bottom arms — 1.5 MOA
+        // long at every 4 MOA, 0.7 MOA long between — to 16 MOA sideways and 28 MOA down;
+        // 1.7 MOA thick posts on the left and right from 18 MOA and at the bottom from 30 MOA;
+        // plain top line; 0.13 MOA illuminated center dot. Reticle manual M-00356 shows the
+        // same numbers. vertExtent is the sheet's own field of view.
+        // majorSpacing = long-hash pitch, minorSpacing = hash pitch, postStart = side posts,
+        // holdoverMarks[0] = bottom post. The Viper HD 5-25x50's VMR-3 has its own sheet and
+        // is calibrated at 20×, and the VMR-3 MRAD is a separate sheet — neither is this preset.
+        ReticlePreset(
+            "Vortex VMR-3 Viper HD 3-15x44 (MOA, SFP)",
+            ReticleUnit.MOA, 4.0, 2.0, 31.3,
+            ReticleStyle.VORTEX_VMR3,
+            holdoverMarks = listOf(30.0),
+            postStart     = 18.0,
+            sfpMagnification = 15.0,
+            sfpMinMagnification = 3.0
         ),
         // Vortex VMR-4 — Viper HD 5-25x50 FFP. CORRECTED (was previously implemented as a
         // dot-grid Christmas tree, copying the EBR-7C assumption — wrong design). The real

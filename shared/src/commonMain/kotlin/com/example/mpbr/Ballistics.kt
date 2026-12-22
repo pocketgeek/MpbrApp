@@ -1731,38 +1731,24 @@ object Ballistics {
             windageMarks  = listOf(8.0, 10.0),
             postStart     = 9.0
         ),
-        // Vortex EBR-2C MOA — Diamondback Tactical 4-16x44 FFP. Its own design, not a
-        // rescale of the EBR-7C (dedicated style per project policy): open center (.25 MOA
-        // gap), horizontal major ticks numbered at 2x the vertical spacing (8 MOA vs 4 MOA —
-        // the EBR-7C numbers both axes every 4 MOA), its own tick tiers, tree and post
-        // positions; thick posts on left/right/bottom only (no top post). majorSpacing = vertical
-        // numbered-tick AND dot-tree row spacing (4 MOA, same value for both — confirmed
-        // from the diagram, unlike the MRAD variant below); minorSpacing = horizontal
-        // numbered-tick spacing (8 MOA); postStart = left/right half-width AND bottom-post
-        // start depth (37 MOA, same value for both per the diagram). Fine two-tier tick
-        // lengths (.75/2 MOA) and the dense fine-tick cluster near the posts are simplified
-        // to a single tick style; dot pitch within each tree row is simplified to one
-        // constant (0.3 MOA — the manual gives .2 and .3 MOA depending on row, not resolvable
-        // to more precision from the diagram) since these are cosmetic, not load-bearing.
-        // Source: Vortex EBR-2C MOA reticle manual (M-00209-1).
+        // Vortex EBR-2C — Diamondback Tactical FFP, 4-16x44 and 6-24x50 (Vortex's sheets for the
+        // two scopes are the same drawing). All geometry is in drawEbr2c() (ChartDrawing.kt),
+        // read off the vector artwork of the subtension sheets VTX_DBK-10026 / -10028 (MOA) and
+        // VTX_DBK-10027 / -10029 (MRAD); reticle manuals M-00209-1 / M-00210-0 show the same
+        // artwork. Here: majorSpacing = tree-row pitch, minorSpacing = wind-dot pitch,
+        // vertExtent = the sheet's own field of view, postStart = inner end of the side posts.
+        // The MRAD reticle is not the MOA one converted — each has its own round values — and
+        // neither is a rescaled EBR-7C: no center dot, no heavy bars under the windage scale,
+        // row numbers beside the vertical stadia rather than at the row ends.
         ReticlePreset(
             vendor = "Vortex", model = "EBR-2C", version = "MOA, FFP",
-            ReticleUnit.MOA, 4.0, 8.0, 42.0,
+            ReticleUnit.MOA, 4.0, 1.0, 45.0,
             ReticleStyle.VORTEX_EBR2C_MOA_TREE,
             postStart = 37.0
         ),
-        // Vortex EBR-2C MRAD — same Diamondback Tactical FFP scope, mil reticle. Unlike the
-        // MOA version, here the dot-tree rows (every 1 mil, majorSpacing) are TWICE as dense
-        // as the numbered ticks (every 2 mil, minorSpacing — used for BOTH axes here, since
-        // horizontal and vertical numbering match at 2 mil, another asymmetry vs the MOA
-        // version where horizontal was double vertical) — confirmed from the MRAD manual's
-        // own diagram, not assumed from the MOA version. postStart = 9.1 mil (left/right
-        // half-width AND bottom-post depth). Open center gap .06 mil; dot pitch simplified
-        // to .075 mil (splitting the manual's .06/.09 mil row-dependent values).
-        // Source: Vortex EBR-2C MRAD reticle manual (M-00210-0).
         ReticlePreset(
             vendor = "Vortex", model = "EBR-2C", version = "MRAD, FFP",
-            ReticleUnit.MIL, 1.0, 2.0, 12.0,
+            ReticleUnit.MIL, 1.0, 0.2, 12.3,
             ReticleStyle.VORTEX_EBR2C_MRAD_TREE,
             postStart = 9.1
         ),

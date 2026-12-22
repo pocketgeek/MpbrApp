@@ -355,6 +355,159 @@ private fun drawEbr7c(
 }
 
 /**
+ * Half-width of EBR-2C tree row [row] (1 = first row below center), in the reticle's unit.
+ * Measured from the EBR-2C's own sheets; the steps turn out to be the EBR-7C's.
+ */
+internal fun ebr2cRowHalfWidth(mil: Boolean, row: Int): Float =
+    if (mil) 2f + (row - 1) / 2     // MRAD rows 1-2: ±2, 3-4: ±3, 5-6: ±4, 7-8: ±5, 9-10: ±6
+    else 4f * (2 + row / 2)         // MOA row 4: ±8, 8-12: ±12, 16-20: ±16, 24-28: ±20, 32-36: ±24
+
+/** EBR-2C tree rows that carry their number beside the vertical stadia: MRAD 1-9 of 10, MOA 4-36 (all nine). */
+private const val EBR2C_NUMBERED_ROWS = 9
+
+/**
+ * Vortex EBR-2C (Diamondback Tactical FFP), MRAD and MOA: one design in two units, drawn
+ * inside the scope-circle clip. Every number is read off the vector artwork of Vortex's
+ * subtension sheets — MOA: VTX_DBK-10026 (4-16x44) and VTX_DBK-10028 (6-24x50), MRAD:
+ * VTX_DBK-10027 and VTX_DBK-10029; the two scopes' sheets are the same drawing, coordinate
+ * for coordinate — scaled by the printed side-post distance (37 MOA / 9.1 MRAD), where each
+ * lands on a round value that agrees with the other printed dimensions. Reticle manuals
+ * M-00209-1 / M-00210-0 show the same artwork.
+ *
+ * Layout: an open center with no dot; four arms that start at its edge, ticked every
+ * 2 MOA / 0.5 MRAD with every second tick long; a fine scale over the outer part of the left,
+ * right and top arms; a gap, then thick left/right/bottom posts each crossed by one thin tick,
+ * and a plain thin line above the top arm; a dot tree whose rows are dotted lines (small dots
+ * every 1 MOA / 0.2 MRAD, big ones every 4 MOA / 1 MRAD) that widen in steps
+ * ([ebr2cRowHalfWidth]). Each numbered row has its number just right of the vertical stadia,
+ * in place of that side's first dot. postStart = inner end of the side posts and start of the
+ * thin top line. At this scale the etched lines are under a pixel wide, so strokes and dots
+ * have pixel minimums and the numbers are larger than etched; positions are exact.
+ */
+private fun drawEbr2c(
+    cv: ChartCanvas, cx: Float, cy: Float, r: Float, ppu: Float, s: Int, reticle: Ballistics.ReticlePreset
+) {
+    val mil = reticle.unit == Ballistics.ReticleUnit.MIL
+    fun u(mrad: Float, moa: Float) = if (mil) mrad else moa
+
+    val line       = u(0.03f, 0.12f)    // stadia and tick thickness
+    val gap        = u(0.03f, 0.125f)   // open center: all four arms start here
+    val scaleEnd   = u(9f, 36f)         // left, right and top arms end in a long tick
+    val treeEnd    = u(10f, 36f)        // bottom arm ends at the last tree row
+    val tickStep   = u(0.5f, 2f)        // ticks on all four arms; every second one is long
+    val longHalf   = u(0.3f, 1f)        // tick half-lengths on the left, right and top arms
+    val shortHalf  = u(0.2f, 0.375f)
+    val downLong   = u(0.2f, 1f)        //   and on the bottom arm
+    val downShort  = u(0.1f, 0.375f)
+    val fineStart  = u(5f, 24f)         // fine scale from here to scaleEnd (left, right, top)
+    val fineStep   = u(0.1f, 0.5f)
+    val fineHalf   = u(0.1f, 0.375f)
+    val bottomPost = u(11f, 38f)
+    val postThick  = u(0.6f, 2f)
+    val sideTick   = u(10f, 40f)        // thin cross tick on each side post
+    val bottomTick = u(12f, 40f)        //   and on the bottom post
+    val postTick   = u(0.5f, 2f)        // its half-length
+    val rowStep    = u(1f, 4f)          // tree rows and big wind dots
+    val dotStep    = u(0.2f, 1f)        // wind dots along a row
+    val dotStart   = u(0.4f, 2f)        //   first one; right of a numbered row the number replaces it
+    val smallDot   = u(0.06f, 0.2f)     // diameters
+    val bigDot     = u(0.09f, 0.3f)
+    val topLabels  = u(2f, 4f)          // numbers beside the top arm
+    val sideLabels = u(2f, 8f)          //   and above the left and right arms
+    val labelOff   = u(0.39f, 1.37f)    // numbers start this far from the stadia they belong to
+    val hPost      = reticle.postStart.toFloat()
+
+    val lineW = (line * ppu).coerceAtLeast(s * 0.5f)
+    val pLine = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = lineW }
+    // The fine scale's pitch is about 2 px here: keep its strokes under half of that
+    val pFine = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = minOf(lineW, fineStep * ppu * 0.45f) }
+    val pFill = ChartPaint().apply { color = ChartColor.BLACK; style = PaintStyle.FILL }
+    val rowPx = rowStep * ppu
+    val numSz = (rowPx * 0.5f).coerceAtLeast(s * 4.5f)
+    fun numPaint(align: TextAlign) = ChartPaint().apply {
+        color = ChartColor.BLACK; textSize = numSz; bold = true; textAlign = align
+    }
+    val pNum  = numPaint(TextAlign.CENTER)
+    val pNumL = numPaint(TextAlign.LEFT)
+    val pad   = s * 0.5f
+    val edge  = r + s * 4f
+    val postHalf = postThick / 2f * ppu
+    val gapPx = (gap * ppu).coerceAtLeast(s * 0.75f)
+    fun half(v: Float) = (v * ppu).coerceAtLeast(lineW / 2f + s * 0.6f)
+
+    // A scale along the arm with unit vector (ux, uy): ticks every tickStep out to [end],
+    // every second one long; with [fine], the fine scale between fineStart and scaleEnd too.
+    fun scale(ux: Float, uy: Float, end: Float, long: Float, short: Float, fine: Boolean) {
+        fun tick(d: Float, h: Float, p: ChartPaint) {
+            val x = cx + ux * d * ppu; val y = cy + uy * d * ppu
+            cv.drawLine(x - uy * h, y - ux * h, x + uy * h, y + ux * h, p)
+        }
+        cv.drawLine(cx + ux * gapPx, cy + uy * gapPx, cx + ux * end * ppu, cy + uy * end * ppu, pLine)
+        for (n in 1..(end / tickStep).roundToInt()) tick(n * tickStep, half(if (n % 2 == 0) long else short), pLine)
+        if (!fine) return
+        val perTick = (tickStep / fineStep).roundToInt()
+        for (k in (fineStart / fineStep).roundToInt() + 1 until (scaleEnd / fineStep).roundToInt())
+            if (k % perTick != 0) tick(k * fineStep, half(fineHalf), pFine)
+    }
+    scale(1f, 0f, scaleEnd, longHalf, shortHalf, fine = true)
+    scale(-1f, 0f, scaleEnd, longHalf, shortHalf, fine = true)
+    scale(0f, -1f, scaleEnd, longHalf, shortHalf, fine = true)
+    scale(0f, 1f, treeEnd, downLong, downShort, fine = false)
+
+    // Numbers: above the left and right arms, and to the right of the top arm
+    val labelPx = maxOf(labelOff * ppu, half(longHalf) + pad)
+    for (m in 1..(scaleEnd / sideLabels + 0.001f).toInt()) {
+        val label = (m * sideLabels).roundToInt().toString()
+        cv.drawText(label, cx + m * sideLabels * ppu, cy - labelPx, pNum)
+        cv.drawText(label, cx - m * sideLabels * ppu, cy - labelPx, pNum)
+    }
+    for (m in 1..(scaleEnd / topLabels + 0.001f).toInt())
+        cv.drawText((m * topLabels).roundToInt().toString(), cx + labelPx, cy - m * topLabels * ppu + numSz * 0.35f, pNumL)
+
+    // Thick posts, each crossed by one thin tick; above the top arm only a thin line
+    for (sign in listOf(1f, -1f)) {
+        val x0 = cx + sign * hPost * ppu; val x1 = cx + sign * edge
+        cv.drawRect(minOf(x0, x1), cy - postHalf, maxOf(x0, x1), cy + postHalf, pFill)
+        val tx = cx + sign * sideTick * ppu
+        cv.drawLine(tx, cy - postTick * ppu, tx, cy + postTick * ppu, pLine)
+    }
+    cv.drawRect(cx - postHalf, cy + bottomPost * ppu, cx + postHalf, cy + edge, pFill)
+    cv.drawLine(cx - postTick * ppu, cy + bottomTick * ppu, cx + postTick * ppu, cy + bottomTick * ppu, pLine)
+    cv.drawLine(cx, cy - hPost * ppu, cx, cy - edge, pLine)
+
+    // Dot tree. A row's number sits between the bottom arm's tick and the first dot to its
+    // right; the etching leaves room for a number 0.8 MOA / 0.25 MRAD tall there, so shrink
+    // ours until the widest one fits.
+    val rSmall   = (smallDot / 2f * ppu).coerceAtLeast(s * 0.4f)
+    val rBig     = (bigDot / 2f * ppu).coerceAtLeast(s * 0.65f)
+    val bigEvery = (rowStep / dotStep).roundToInt()
+    val firstDot = (dotStart / dotStep).roundToInt()
+    val rows     = (treeEnd / rowStep).roundToInt()
+    val room     = (firstDot + 1) * dotStep * ppu - rSmall - half(downLong) - 2f * pad
+    val widest   = (minOf(rows, EBR2C_NUMBERED_ROWS) * rowStep).roundToInt().toString()
+    var rowNumSz = numSz
+    val pRowNum  = numPaint(TextAlign.CENTER)
+    repeat(12) {
+        if (cv.measureText(widest, pRowNum) > room && rowNumSz > s * 2.5f) {
+            rowNumSz *= 0.92f
+            pRowNum.textSize = rowNumSz
+        }
+    }
+    val numX = (half(downLong) + (firstDot + 1) * dotStep * ppu - rSmall) / 2f
+    for (row in 1..rows) {
+        val y  = cy + row * rowPx
+        val numbered = row <= EBR2C_NUMBERED_ROWS
+        for (n in firstDot..(ebr2cRowHalfWidth(mil, row) / dotStep).roundToInt()) {
+            val dx  = n * dotStep * ppu
+            val rad = if (n % bigEvery == 0) rBig else rSmall
+            cv.drawCircle(cx - dx, y, rad, pFill)
+            if (n > firstDot || !numbered) cv.drawCircle(cx + dx, y, rad, pFill)
+        }
+        if (numbered) cv.drawText((row * rowStep).roundToInt().toString(), cx + numX, y + rowNumSz * 0.35f, pRowNum)
+    }
+}
+
+/**
  * Vortex VMR-3 as etched on the Viper HD 3-15x44 (SFP, values at 15x), MOA and MRAD: one
  * layout in two units, drawn inside the scope-circle clip. Each unit's numbers are read off
  * the vector artwork of Vortex's own subtension sheet for that scope — MOA:
@@ -4450,6 +4603,10 @@ private fun drawReticleSection(
             Ballistics.ReticleStyle.VORTEX_EBR7C_MOA_TREE ->
                 drawEbr7c(cv, cx, cy, r.toFloat(), ppu, s, reticle)
 
+            Ballistics.ReticleStyle.VORTEX_EBR2C_MRAD_TREE,
+            Ballistics.ReticleStyle.VORTEX_EBR2C_MOA_TREE ->
+                drawEbr2c(cv, cx, cy, r.toFloat(), ppu, s, reticle)
+
             Ballistics.ReticleStyle.VORTEX_VMR3 ->
                 drawVmr3(cv, cx, cy, r.toFloat(), ppu, s, reticle)
 
@@ -4724,149 +4881,6 @@ private fun drawReticleSection(
                             dv += reticle.minorSpacing.toFloat()
                         }
                     }
-                }
-            }
-
-            Ballistics.ReticleStyle.VORTEX_EBR2C_MOA_TREE -> {
-                // Vortex EBR-2C MOA: open-center ladder crosshair + fine dot-grid tree below,
-                // thick posts on left/right/bottom only (no top post). majorSpacing = vertical
-                // numbered-tick AND dot-row spacing (4 MOA); minorSpacing = horizontal
-                // numbered-tick spacing (8 MOA, double the vertical — a real asymmetry, not a
-                // typo); postStart = left/right half-width AND bottom-post depth (37 MOA).
-                val vMajPx  = reticle.majorSpacing.toFloat() * ppu
-                val hMajPx  = reticle.minorSpacing.toFloat() * ppu
-                val postPx  = reticle.postStart.toFloat() * ppu
-                val openGap = (0.25f * ppu).coerceAtLeast(s.toFloat())
-                val treeStep  = reticle.majorSpacing.toInt()
-                val treeDepth = reticle.postStart.toInt() - 1 // last row just short of the post
-
-                val pThick = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 6f }
-                val pThin  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s.toFloat() }
-                val pTick  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 1.5f }
-                val pNum   = ChartPaint().apply {
-                    color = ChartColor.BLACK; textSize = vMajPx * 0.5f
-                    bold = true; textAlign = TextAlign.CENTER
-                }
-                val pNumL  = ChartPaint().apply {
-                    color = ChartColor.BLACK; textSize = vMajPx * 0.5f
-                    bold = true; textAlign = TextAlign.LEFT
-                }
-
-                // Horizontal stadia: thin from the open-center gap to the posts, thick posts to the edge
-                cv.drawLine(cx - postPx, cy, cx - openGap, cy, pThin)
-                cv.drawLine(cx + openGap, cy, cx + postPx, cy, pThin)
-                cv.drawLine(cx - r.toFloat(), cy, cx - postPx, cy, pThick)
-                cv.drawLine(cx + postPx, cy, cx + r.toFloat(), cy, pThick)
-
-                // Vertical stadia: thin all the way above center (no top post), thin through
-                // the tree, thick bottom post
-                cv.drawLine(cx, cy - r.toFloat(), cx, cy - openGap, pThin)
-                cv.drawLine(cx, cy + openGap, cx, cy + treeDepth * ppu, pThin)
-                cv.drawLine(cx, cy + treeDepth * ppu, cx, cy + r.toFloat(), pThick)
-
-                // Horizontal numbered ticks
-                val hTickH = vMajPx * 0.4f
-                var hMoa = reticle.minorSpacing
-                while (hMoa.toFloat() * ppu < postPx) {
-                    val hx = hMoa.toFloat() * ppu
-                    cv.drawLine(cx + hx, cy - hTickH, cx + hx, cy + hTickH, pTick)
-                    cv.drawLine(cx - hx, cy - hTickH, cx - hx, cy + hTickH, pTick)
-                    val label = hMoa.toInt().toString()
-                    cv.drawText(label, cx + hx, cy - hTickH - vMajPx * 0.1f, pNum)
-                    cv.drawText(label, cx - hx, cy - hTickH - vMajPx * 0.1f, pNum)
-                    hMoa += reticle.minorSpacing
-                }
-
-                // Vertical numbered ticks above center
-                val vTickH = vMajPx * 0.4f
-                var vMoa = reticle.majorSpacing
-                while (vMoa.toFloat() * ppu < r) {
-                    val vy = vMoa.toFloat() * ppu
-                    cv.drawLine(cx - vTickH, cy - vy, cx + vTickH, cy - vy, pTick)
-                    cv.drawText(vMoa.toInt().toString(), cx + vTickH + vMajPx * 0.15f, cy - vy + pNumL.textSize * 0.35f, pNumL)
-                    vMoa += reticle.majorSpacing
-                }
-
-                // Dot-grid tree: rows every treeStep MOA, fine dots at 0.3 MOA pitch, widening pyramid
-                val dotRad = (ppu * 0.03f).coerceAtLeast(s.toFloat())
-                val pDot   = ChartPaint().apply { style = PaintStyle.FILL; color = ChartColor.BLACK }
-                var rowMoa = treeStep
-                while (rowMoa <= treeDepth) {
-                    val ry = cy + rowMoa * ppu
-                    var colMoa = -rowMoa.toFloat()
-                    while (colMoa <= rowMoa) {
-                        cv.drawCircle(cx + colMoa * ppu, ry, dotRad, pDot)
-                        colMoa += 0.3f
-                    }
-                    rowMoa += treeStep
-                }
-            }
-
-            Ballistics.ReticleStyle.VORTEX_EBR2C_MRAD_TREE -> {
-                // Vortex EBR-2C MRAD: same design as the MOA version, but with a real
-                // asymmetry of its own — dot-tree rows are twice as dense as the numbered
-                // ticks (rows every 1 mil = majorSpacing, ticks every 2 mil = minorSpacing,
-                // used for BOTH axes here since horizontal and vertical numbering match,
-                // unlike the MOA version's 2x horizontal spacing). postStart = left/right
-                // half-width AND bottom-post depth (9.1 mil).
-                val tickPx  = reticle.minorSpacing.toFloat() * ppu
-                val postPx  = reticle.postStart.toFloat() * ppu
-                val openGap = (0.06f * ppu).coerceAtLeast(s.toFloat())
-                val treeStep  = reticle.majorSpacing.toFloat()
-                val treeDepth = reticle.postStart.toInt() // last row (9) is < postStart (9.1)
-
-                val pThick = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 6f }
-                val pThin  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s.toFloat() }
-                val pTick  = ChartPaint().apply { color = ChartColor.BLACK; strokeWidth = s * 1.5f }
-                val pNum   = ChartPaint().apply {
-                    color = ChartColor.BLACK; textSize = tickPx * 0.6f
-                    bold = true; textAlign = TextAlign.CENTER
-                }
-                val pNumL  = ChartPaint().apply {
-                    color = ChartColor.BLACK; textSize = tickPx * 0.6f
-                    bold = true; textAlign = TextAlign.LEFT
-                }
-
-                cv.drawLine(cx - postPx, cy, cx - openGap, cy, pThin)
-                cv.drawLine(cx + openGap, cy, cx + postPx, cy, pThin)
-                cv.drawLine(cx - r.toFloat(), cy, cx - postPx, cy, pThick)
-                cv.drawLine(cx + postPx, cy, cx + r.toFloat(), cy, pThick)
-
-                cv.drawLine(cx, cy - r.toFloat(), cx, cy - openGap, pThin)
-                cv.drawLine(cx, cy + openGap, cx, cy + treeDepth * ppu, pThin)
-                cv.drawLine(cx, cy + treeDepth * ppu, cx, cy + r.toFloat(), pThick)
-
-                val tickH = tickPx * 0.4f
-                var hMil = reticle.minorSpacing
-                while (hMil.toFloat() * ppu < postPx) {
-                    val hx = hMil.toFloat() * ppu
-                    cv.drawLine(cx + hx, cy - tickH, cx + hx, cy + tickH, pTick)
-                    cv.drawLine(cx - hx, cy - tickH, cx - hx, cy + tickH, pTick)
-                    val label = hMil.toInt().toString()
-                    cv.drawText(label, cx + hx, cy - tickH - tickPx * 0.15f, pNum)
-                    cv.drawText(label, cx - hx, cy - tickH - tickPx * 0.15f, pNum)
-                    hMil += reticle.minorSpacing
-                }
-                var vMil = reticle.minorSpacing
-                while (vMil.toFloat() * ppu < r) {
-                    val vy = vMil.toFloat() * ppu
-                    cv.drawLine(cx - tickH, cy - vy, cx + tickH, cy - vy, pTick)
-                    cv.drawText(vMil.toInt().toString(), cx + tickH + tickPx * 0.2f, cy - vy + pNumL.textSize * 0.35f, pNumL)
-                    vMil += reticle.minorSpacing
-                }
-
-                // Dot-grid tree: rows every treeStep (1) mil, fine dots at .075 mil pitch
-                val dotRad = (ppu * 0.03f).coerceAtLeast(s.toFloat())
-                val pDot   = ChartPaint().apply { style = PaintStyle.FILL; color = ChartColor.BLACK }
-                var rowMil = treeStep
-                while (rowMil <= treeDepth) {
-                    val ry = cy + rowMil * ppu
-                    var colMil = -rowMil
-                    while (colMil <= rowMil) {
-                        cv.drawCircle(cx + colMil * ppu, ry, dotRad, pDot)
-                        colMil += 0.075f
-                    }
-                    rowMil += treeStep
                 }
             }
 

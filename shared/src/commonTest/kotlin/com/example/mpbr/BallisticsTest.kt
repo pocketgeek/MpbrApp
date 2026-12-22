@@ -517,6 +517,30 @@ class BallisticsTest {
     }
 
     @Test
+    fun ebr2cMatchesTheDiamondbackTacticalSubtensionSheets() {
+        // Row half-widths read off Vortex's EBR-2C sheets (VTX_DBK-10027 MRAD, VTX_DBK-10026 MOA):
+        // MRAD rows 1..10, MOA rows 4..36. Measured from the EBR-2C's own artwork, not copied
+        // from the EBR-7C, whose steps they happen to equal.
+        assertEquals(listOf(2f, 2f, 3f, 3f, 4f, 4f, 5f, 5f, 6f, 6f), (1..10).map { ebr2cRowHalfWidth(true, it) })
+        assertEquals(listOf(8f, 12f, 12f, 16f, 16f, 20f, 20f, 24f, 24f), (1..9).map { ebr2cRowHalfWidth(false, it) })
+
+        // Printed on the sheets: side posts 37 MOA / 9.1 MRAD out, bottom post 38 MOA / 11 MRAD down.
+        val ebr2c = Ballistics.RETICLE_PRESETS.filter {
+            it.style == Ballistics.ReticleStyle.VORTEX_EBR2C_MRAD_TREE || it.style == Ballistics.ReticleStyle.VORTEX_EBR2C_MOA_TREE
+        }
+        assertEquals("one preset per unit", listOf(Ballistics.ReticleUnit.MOA, Ballistics.ReticleUnit.MIL), ebr2c.map { it.unit })
+        for (r in ebr2c) {
+            val mil = r.unit == Ballistics.ReticleUnit.MIL
+            assertEquals(r.name, if (mil) Ballistics.ReticleStyle.VORTEX_EBR2C_MRAD_TREE else Ballistics.ReticleStyle.VORTEX_EBR2C_MOA_TREE, r.style)
+            assertEquals("${r.name}: tree-row pitch", if (mil) 1.0 else 4.0, r.majorSpacing, 1e-9)
+            assertEquals("${r.name}: wind-dot pitch", if (mil) 0.2 else 1.0, r.minorSpacing, 1e-9)
+            assertEquals("${r.name}: side posts", if (mil) 9.1 else 37.0, r.postStart, 1e-9)
+            assertTrue("${r.name}: view must include the bottom post and its cross tick", r.vertExtent > (if (mil) 12.0 else 40.0))
+            assertEquals("${r.name}: first focal plane", 0.0, r.sfpMagnification, 0.0)
+        }
+    }
+
+    @Test
     fun vmr3PresetsMatchTheViperHdSubtensionSheets() {
         // Printed on Vortex's sheets for the Viper HD 3-15x44 VMR-3 — MOA (VPR-31502): hashes
         // 2 MOA apart, long ones 4 MOA apart, side posts 18 MOA out, bottom post 30 MOA down;

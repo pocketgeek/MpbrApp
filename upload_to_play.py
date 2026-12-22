@@ -23,11 +23,10 @@ SCOPES       = ["https://www.googleapis.com/auth/androidpublisher"]
 
 # Update this before each release (max 500 characters)
 RELEASE_NOTES = """\
-53 more reticles: 188 in all (v2.31)
+Vortex EBR-2C redrawn (v2.32)
 
-- Athlon APRS and APLR families, Nightforce MIL-XT and MIL-R, Trijicon ACOG, VCOG, Credo and AccuPoint, Primary Arms ACSS Raptor G2, Griffin and Nova, Bushnell Deploy MOA, Kahles SKMR, Schmidt & Bender P4FL, Steiner and Burris SCR
-- Vortex VMR-3 for the Viper HD 5-25x50 (true at 20x)
-- Every reticle is drawn from its maker's own sheet or manual
+- The EBR-2C (Diamondback Tactical FFP, MOA and MRAD) now matches Vortex's subtension sheets: stepped rows of wind dots instead of solid bars, the fine scales on the windage and top arms, row numbers beside the vertical line, and posts in the right places
+- One preset per unit covers both the 4-16x44 and the 6-24x50
 """
 
 def main():
